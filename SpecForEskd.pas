@@ -6,6 +6,10 @@
 {  "Спецификацию".                                                             }
 {                                                                              }
 {  Проверено на Altium Designer 21.8.1. Язык - DelphiScript (.pas).            }
+{  Ревизия 2026-12-21: исправлена ошибка "Undeclared identifier: Clear" -      }
+{  списки TStringList создаются через CreateObject при каждом запуске;         }
+{  выравнивание ячеек - через Boolean и константы eJustify_CenterCenter /      }
+{  eJustify_CenterLeft; убраны спорные члены LineStyle и SetModified.          }
 {                                                                              }
 {  ЗАПУСК:                                                                     }
 {    1. Файл в репозитории хранится в кодировке UTF-8. Перед запуском          }
@@ -91,6 +95,17 @@ End;
 Function EqualsNoCase(A, B : String) : Boolean;
 Begin
     Result := UpperCase(A) = UpperCase(B);
+End;
+
+{ Меньшее/большее из двух целых (свои - чтобы не зависеть от Min/Max) }
+Function MinI(A, B : Integer) : Integer;
+Begin
+    If A < B Then Result := A Else Result := B;
+End;
+
+Function MaxI(A, B : Integer) : Integer;
+Begin
+    If A > B Then Result := A Else Result := B;
 End;
 
 { Разбор позиционного обозначения: буквенная часть + номер (C10 -> 'C', 10) }
@@ -233,10 +248,13 @@ Var Iter     : ISch_Iterator;
     Comp     : ISch_Component;
     Des, Spec, Val, Fp, NameStr : String;
 Begin
-    If gDesignators = Nil Then gDesignators := TStringList.Create
-    Else gDesignators.Clear;
-    If gNames = Nil Then gNames := TStringList.Create
-    Else gNames.Clear;
+    { Списки создаём заново при каждом запуске. В DelphiScript скриптовые
+      классы создаются ТОЛЬКО через CreateObject: TStringList.Create даёт
+      объект, чьи методы движок не находит ("Undeclared identifier: Clear").
+      Метод Clear у скриптового TStringList недоступен - очистка не нужна:
+      новый пустой список заменяет старый. }
+    gDesignators := CreateObject(TStringList);
+    gNames       := CreateObject(TStringList);
 
     Iter := gDoc.SchIterator_Create;
     If Iter = Nil Then Exit;
@@ -338,10 +356,10 @@ Begin
             Y2 := Ln.Corner.Y;
             If (Abs(X1 - X2) <= gEps) And
                (X1 >= gX0 - gEps) And (X1 <= gX0 + gW + gEps) And
-               (Abs(Min(Y1, Y2) - gY0) <= gEps) Then
+               (Abs(MinI(Y1, Y2) - gY0) <= gEps) Then
             Begin
-                T := Max(Y1, Y2);
-                If (T - Min(Y1, Y2) >= gRH Div 2) And (T > Result) Then Result := T;
+                T := MaxI(Y1, Y2);
+                If (T - MinI(Y1, Y2) >= gRH Div 2) And (T > Result) Then Result := T;
             End;
             Ln := Iter.NextSchObject;
         End;
@@ -439,8 +457,7 @@ Var Ln : ISch_Line;
 Begin
     Ln := SchServer.SchObjectFactory(eLine, eCreate_Default);
     If Ln = Nil Then Exit;
-    Ln.LineStyle := eLineStyleSolid;
-    Ln.LineWidth := eMedium;   { eSmall - тоньше, eLarge - толще }
+    Ln.LineWidth := eMedium;   { стиль по умолчанию - сплошная; eSmall - тоньше, eLarge - толще }
     Ln.Color     := $000000;
     Ln.Location  := Point(X1, Y1);
     Ln.Corner    := Point(X2, Y2);
@@ -449,8 +466,10 @@ Begin
                                        SCHM_PrimitiveRegistration, Ln.I_ObjectAddress);
 End;
 
-{ Текст в ячейке таблицы; Justif - eJustify_Center или eJustify_CenterLeft }
-Procedure AddTableText(Dummy : Integer; S : String; X, Y : Integer; Justif : Integer);
+{ Текст в ячейке таблицы; Center=True - по центру графы, False - слева.
+  Выравнивание задаётся прямым присваиванием констант перечисления -
+  как в рабочем скрипте LRJustify (Altium-Designer-addons). }
+Procedure AddTableText(Dummy : Integer; S : String; X, Y : Integer; Center : Boolean);
 Var Lbl : ISch_Label;
 Begin
     Lbl := SchServer.SchObjectFactory(eLabel, eCreate_Default);
@@ -459,7 +478,8 @@ Begin
     Lbl.FontId       := gFontID;
     Lbl.Color        := $000000;
     Lbl.Location     := Point(X, Y);
-    Lbl.Justification := Justif;
+    If Center Then Lbl.Justification := eJustify_CenterCenter
+    Else Lbl.Justification := eJustify_CenterLeft;
     gDoc.RegisterSchObjectInContainer(Lbl);
     SchServer.RobotManager.SendMessage(gDoc.I_ObjectAddress, c_BroadCast,
                                        SCHM_PrimitiveRegistration, Lbl.I_ObjectAddress);
@@ -491,18 +511,18 @@ Begin
 
     { строка заголовков - верхняя }
     HeaderCY := gY0 + N * gRH + gRH Div 2;
-    AddTableText(0, 'Поз. обозначение', gX0 + gColPozo Div 2, HeaderCY, Ord(eJustify_Center));
-    AddTableText(0, 'Наименование', gX0 + gColPozo + gColName Div 2, HeaderCY, Ord(eJustify_Center));
-    AddTableText(0, 'Кол.', gX0 + gColPozo + gColName + gColQty Div 2, HeaderCY, Ord(eJustify_Center));
-    AddTableText(0, 'Примечание', gX0 + gColPozo + gColName + gColQty + gColPrim Div 2, HeaderCY, Ord(eJustify_Center));
+    AddTableText(0, 'Поз. обозначение', gX0 + gColPozo Div 2, HeaderCY, True);
+    AddTableText(0, 'Наименование', gX0 + gColPozo + gColName Div 2, HeaderCY, True);
+    AddTableText(0, 'Кол.', gX0 + gColPozo + gColName + gColQty Div 2, HeaderCY, True);
+    AddTableText(0, 'Примечание', gX0 + gColPozo + gColName + gColQty + gColPrim Div 2, HeaderCY, True);
 
     { записи: первая - непосредственно под строкой заголовков }
     For I := 0 To N - 1 Do
     Begin
         RowCY := gY0 + (N - I) * gRH - gRH Div 2;
-        AddTableText(0, gDesignators.Strings[I], gX0 + gColPozo Div 2, RowCY, Ord(eJustify_Center));
-        AddTableText(0, gNames.Strings[I], gX0 + gColPozo + gIndent, RowCY, Ord(eJustify_CenterLeft));
-        AddTableText(0, '1', gX0 + gColPozo + gColName + gColQty Div 2, RowCY, Ord(eJustify_Center));
+        AddTableText(0, gDesignators.Strings[I], gX0 + gColPozo Div 2, RowCY, True);
+        AddTableText(0, gNames.Strings[I], gX0 + gColPozo + gIndent, RowCY, False);
+        AddTableText(0, '1', gX0 + gColPozo + gColName + gColQty Div 2, RowCY, True);
         { графа "Примечание" остаётся пустой }
     End;
 End;
@@ -517,7 +537,6 @@ Begin
     ServerDoc := Client.GetDocumentByPath(gDoc.DocumentName);
     If ServerDoc <> Nil Then
     Begin
-        ServerDoc.SetModified(True);
         ServerDoc.DoFileSave('');
     End;
 End;
