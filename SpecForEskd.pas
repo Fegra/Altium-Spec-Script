@@ -8,8 +8,10 @@
 {  Проверено на Altium Designer 21.8.1. Язык - DelphiScript (.pas).            }
 {  Ревизия 2026-12-21: исправлена ошибка "Undeclared identifier: Clear" -      }
 {  списки TStringList создаются через CreateObject при каждом запуске;         }
-{  выравнивание ячеек - через Boolean и константы eJustify_CenterCenter /      }
+{  выравнивание ячеек - через Boolean и константы eJustify_Center /            }
 {  eJustify_CenterLeft; убраны спорные члены LineStyle и SetModified.          }
+{  Ревизия 2 (прогон 2): eJustify_CenterCenter в этой сборке НЕ существует -   }
+{  вернули eJustify_Center (он компилировался ещё в исходной версии).          }
 {                                                                              }
 {  ЗАПУСК:                                                                     }
 {    1. Файл в репозитории хранится в кодировке UTF-8. Перед запуском          }
@@ -478,7 +480,7 @@ Begin
     Lbl.FontId       := gFontID;
     Lbl.Color        := $000000;
     Lbl.Location     := Point(X, Y);
-    If Center Then Lbl.Justification := eJustify_CenterCenter
+    If Center Then Lbl.Justification := eJustify_Center
     Else Lbl.Justification := eJustify_CenterLeft;
     gDoc.RegisterSchObjectInContainer(Lbl);
     SchServer.RobotManager.SendMessage(gDoc.I_ObjectAddress, c_BroadCast,

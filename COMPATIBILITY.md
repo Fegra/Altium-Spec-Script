@@ -224,6 +224,8 @@ Altium-Designer-addons (`CreateObject(TInterfaceList)` в RotateSymbol.pas и д
    Bottom*/Center*/Top* × Left/Center/Right). Заменено на `eJustify_CenterCenter`;
    выравнивание передаётся параметром `Center : Boolean`, присваивание — прямое
    (`Lbl.Justification := eJustify_CenterCenter`), как в LRJustify.pas.
+   **[ОТМЕНЕНО прогоном 2 — идентификатора `eJustify_CenterCenter` в этой
+   сборке нет, вернули исходный `eJustify_Center`; см. Прогон 2 ниже.]**
 3. Убраны спорные члены: `Ln.LineStyle` (сплошная — значение по умолчанию),
    `ServerDoc.SetModified(True)` (`DoFileSave('')` сохраняет и без него —
    по проверенному шаблону save_document.pas из BackplaneWorks/Backplane).
@@ -245,3 +247,36 @@ Altium-Designer-addons (`CreateObject(TInterfaceList)` в RotateSymbol.pas и д
   не перегенерировать.
 
 **Статус:** ожидает прогона 2.
+
+### Прогон 2 — 2026-12-21, SpecForEskd.pas (rev. 1 патча), AD 21.8.1
+
+**Симптом:** диалог `Error: Undeclared identifier: eJustify_CenterCenter`,
+строка `If Center Then Lbl.Justification := eJustify_CenterCenter;`.
+Компиляция — то есть rev. 1 патча не запустилась вовсе.
+
+**Причина:** ошибка самого патча 1 (нейросети). В исходной версии
+`Ord(eJustify_Center)` и `Ord(eJustify_CenterLeft)` компилировались: прогон 1
+дошёл до runtime-ошибки на строке 237, значит ВСЕ идентификаторы файла были
+валидны. Замена `eJustify_Center` на «более правильное» `eJustify_CenterCenter`
+была необоснованной и внесла ошибку компиляции. В перечислении
+TTextJustification этой сборки центр-центр называется просто `eJustify_Center`.
+
+**Исправление (rev. 2):** в `AddTableText` —
+`If Center Then Lbl.Justification := eJustify_Center
+Else Lbl.Justification := eJustify_CenterLeft;` (прямое присваивание
+констант, шаблон LRJustify). Больше ничего не менялось.
+
+**Главный урок (жёсткое правило для всех последующих правок):**
+
+- Идентификатор, который скомпилировался в предыдущем прогоне, ВАЛИДЕН.
+  Заменять его «по памяти» на другое имя категорически запрещено.
+- Менять можно только то, что реально дало ошибку в этом прогоне, и только
+  на проверенный факт (рабочий шаблон из addons/официальных скриптов), а не
+  на предположение об именах перечислений.
+- Тест имён перечислений, если очень нужно: `_GetConstantCount`/автодополнение
+  в редакторе скриптов Altium, но лучше вообще не трогать компилирующееся.
+
+**Статус:** ожидает прогона 3 (первое реальное исполнение кода рисования:
+`FindOldTableTop`, `AddTableLine`, `AddTableText`, `DrawTable`, `DoFileSave`).
+Если следующая ошибка — runtime в этих местах, смотреть на НОВУЮ строку,
+ранее скомпилированные идентификаторы не трогать.
