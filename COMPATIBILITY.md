@@ -22,33 +22,34 @@
 
 | Конструкция | Статус | Замена |
 |---|---|---|
-| uses | НЕ использовать | все модули уже доступны хосту |
-| параметры по умолчанию procedure Foo(a: Integer = 0) | запрещено | передавать явно |
-| for x in y do | запрещено | for i := 0 to N-1 do |
-| generics, TObjectList<T> | запрещено | TStringList, параллельные массивы |
+| `uses ...` | НЕ использовать | все модули уже доступны хосту |
+| параметры по умолчанию `procedure Foo(a: Integer = 0)` | запрещено | перегрузка не нужна, передавать явно |
+| `for x in y do` | запрещено | `for i := 0 to N-1 do` |
+| generics, `TObjectList<T>` | запрещено | `TStringList`, параллельные массивы |
 | объявления своих классов/интерфейсов/записей | запрещено | процедуры + TStringList |
-| динамические массивы Array Of T + SetLength | РИСК (в части сборок падает) | статический Array[0..N] Of Variant или TStringList |
-| overload, inline, анонимные методы | запрещено | отдельные имена процедур |
-| Try/Finally, Try/Except, Break, Continue, Inc/Dec | поддерживаются | — |
-| String[i] (1-базная), Ord, Chr, Copy, Pos, Trim, UpperCase, IntToStr, StrToIntDef, FloatToStr, Format | поддерживаются | — |
-| вызов Run Xxx; вне процедуры | запрещено (синтаксическая ошибка) | удалять такие строки |
+| динамические массивы `Array Of T` + `SetLength` | РИСК (в части сборок падает) | статический `Array[0..N] Of Variant` или TStringList |
+| `overload`, `inline`, анонимные методы | запрещено | отдельные имена процедур |
+| `Try/Finally`, `Try/Except`, `Break`, `Continue`, `Inc/Dec` | поддерживаются | — |
+| `String[i]` (индексация, 1-базная), `Ord()`, `Chr()`, `Copy`, `Pos`, `Trim`, `UpperCase`, `IntToStr`, `StrToIntDef`, `FloatToStr`, `Format` | поддерживаются | — |
+| верхний уровень файла: только `Procedure/Function/Const/Var/Type`; вызов `Run Xxx;` вне процедуры | запрещено (синтаксическая ошибка) | удалять строки вида `Run AddBOMTableToSheet;` |
 | процедуры без параметров | видны в диалоге Run Script; с параметрами — НЕ видны | точка входа всегда без параметров |
 
 ## 3. Главный принцип (объясняет все «странные» ошибки)
 
 **DelphiScript проверяет члены типизированных интерфейсов при компиляции.**
-Если у ISch_Document нет свойства CurrentSheet — ошибка
-«Undeclared identifier: CurrentSheet» возникает ДО запуска, и Try/Except
+Если у `ISch_Document` нет свойства `CurrentSheet` — ошибка
+«Undeclared identifier: CurrentSheet» возникает ДО запуска, и `Try/Except`
 вокруг неё не помогает.
 
 Следствия:
 1. Любой «предположительный» API в коде = блок компиляции всей единицы.
-2. Try/Except защищает только ошибки ВРЕМЕНИ выполнения.
+2. `Try/Except` защищает только ошибки ВРЕМЕНИ выполнения.
 3. Для сомнительного члена — промежуточная Variant-переменная (позднее
    связывание, ошибка перехватывается):
 
 ```pascal
 Var V : Variant;
+...
 V := SchDoc;
 Try
     W := V.GetState_SheetSizeX;
@@ -64,67 +65,69 @@ End;
 
 | Объект | Схема (SCH) | PCB |
 |---|---|---|
-| линия | ISch_Line, eLine, Location/Corner | IPCB_Track, eTrackObject, X1/Y1/X2/Y2 |
-| фабрика | SchServer.SchObjectFactory | PCBServer.PCBObjectFactory |
-| уведомление | SchServer.RobotManager.SendMessage | PCBServer.SendMessageToRobots |
-| текст | ISch_Text / ISch_Label, eText / eLabel | IPCB_Text, eTextObject |
+| линия | `ISch_Line`, `eLine`, Location/Corner | `IPCB_Track`, `eTrackObject`, X1/Y1/X2/Y2 |
+| фабрика | `SchServer.SchObjectFactory` | `PCBServer.PCBObjectFactory` |
+| уведомление | `SchServer.RobotManager.SendMessage` | `PCBServer.SendMessageToRobots` |
+| текст | `ISch_Text`/`ISch_Label`, `eText`/`eLabel` | `IPCB_Text`, `eTextObject` |
 
-ISch_Track и eTrack в схемном API НЕ существуют — это часть PCB-словаря.
+`ISch_Track` и `eTrack` в схемном API НЕ существуют — это часть PCB-словаря.
 
 ## 5. Конкретные ошибки по файлам (патч-лист)
 
 ### 5.1 Perechen_Elementov.pas — не компилируется
 | Место | Было | Стало | Основание |
 |---|---|---|---|
-| Var блока DrawLine | Line : ISch_Track; | Line : ISch_Line; | ISch_Track не существует в SCH API |
-| DrawLine | SchObjectFactory(eTrack, ...) | eLine | там же |
-| DrawLine | Line.X1 := X1; ... Line.Y2 := Y2; | Line.Location := Point(X1,Y1); Line.Corner := Point(X2,Y2); | офиц. пример |
-| DrawLine | Line.LineWidth := LINE_WIDTH_MILS; (число) | Line.LineWidth := eSmall; | LineWidth — перечисление |
-| DrawText | T.X := X; T.Y := Y; (фолбэк) | убрать фолбэк, оставить T.Location := Point(X, Y); | фолбэк всё равно компилируется раньше |
-| DrawText | T.TextString (фолбэк) | убрать, оставить T.Text | |
-| главный Var | Des, Spec : Array Of String + SetLength | TStringList (шаблон SpecForEskd.pas) | риск динамических массивов |
-| CreatePartsList | Client.ShowDocument(SchDoc); | удалить строку | тип аргумента не совпадает |
-| CreatePartsList | Client.SendMessage('SCH:Document','Action=Save',255,...) | SaveCurrentSheet из SpecForEskd.pas (патчем) | сомнительный вызов |
-| CreatePartsList | SchDoc.GraphicallyInvalid := True; | SchDoc.GraphicallyInvalidate; | опечатка |
-| CreatePartsList | PreProcess вне Try, PostProcess без пары | обернуть PreProcess…PostProcess в Try/Finally | парность |
+| Var блока DrawLine | `Line : ISch_Track;` | `Line : ISch_Line;` | ISch_Track не существует в SCH API |
+| DrawLine | `SchObjectFactory(eTrack, ...)` | `eLine` | там же |
+| DrawLine | `Line.X1 := X1; ... Line.Y2 := Y2;` | `Line.Location := Point(X1,Y1); Line.Corner := Point(X2,Y2);` | офиц. пример |
+| DrawLine | `Line.LineWidth := LINE_WIDTH_MILS;` (число) | `Line.LineWidth := eSmall;` | LineWidth — перечисление |
+| DrawText | `T.X := X; T.Y := Y;` (фолбэк) | убрать фолбэк, оставить `T.Location := Point(X, Y);` | фолбэк всё равно компилируется раньше |
+| DrawText | `T.TextString` (фолбэк) | убрать, оставить `T.Text` | |
+| главный Var | `Des, Spec : Array Of String` + `SetLength` | TStringList (шаблон SpecForEskd.pas) | риск динамических массивов |
+| CreatePartsList | `Client.ShowDocument(SchDoc);` | удалить строку | тип аргумента не совпадает |
+| CreatePartsList | `Client.SendMessage('SCH:Document','Action=Save',255,...)` | `SaveCurrentSheet` из SpecForEskd.pas (патчем) | сомнительный вызов |
+| CreatePartsList | `SchDoc.GraphicallyInvalid := True;` | `SchDoc.GraphicallyInvalidate;` | опечатка |
+| CreatePartsList | `SchServer.ProcessControl.PreProcess` вне Try + `PostProcess` без пары | обернуть PreProcess…PostProcess в Try/Finally | парность |
 
 ### 5.2 SpecForEskd.pas (главная) — риски компиляции
 | Место | Было | Стало |
 |---|---|---|
-| AddParamToComp | Param.ParamType := eParameterType_String; | удалить строку |
-| AddParamToComp | Param.ReadOnlyState := eReadOnly_None; | удалить строку |
-| GenerateElementList | If gDoc.ObjectID <> eSheet Then ... | удалить проверку (или через Variant) |
-| CollectElements и др. | Iter.SetState_IterationDepth(eIterateFirstLevel); | удалить строку |
-| FindOldTableTop | Min(...), Max(...) | если компилятор не знает Min/Max — заменить на If-выражения |
-| AddTableText | Lbl.Justification := Justif; (Integer) | имена значений eJustify_* проверить автодополнением |
+| AddParamToComp | `Param.ParamType := eParameterType_String;` | удалить строку |
+| AddParamToComp | `Param.ReadOnlyState := eReadOnly_None;` | удалить строку |
+| GenerateElementList | `If gDoc.ObjectID <> eSheet Then ...` | удалить проверку (или через Variant) |
+| CollectElements и др. | `Iter.SetState_IterationDepth(eIterateFirstLevel);` | удалить строку (итератор по листу и так верхний уровень) |
+| FindOldTableTop | `Min(...)`, `Max(...)` | если компилятор не знает Min/Max — заменить на If-выражения |
+| AddTableText | `Lbl.Justification := Justif;` (Integer) | если тип не Integer — передавать перечисление; имена значений `eJustify_*` проверить автодополнением |
 
 ### 5.3 ESKD_ElementList.pas — не компилируется
 | Место | Было | Стало |
 |---|---|---|
-| Const | НЕТ TABLE_TOP_MM | добавить TABLE_TOP_MM = 292; (уточнить у владельца) |
-| главный блок | SCHServer.GetCurrentSheetDocument | SchServer.GetCurrentSchDocument |
-| ProcessComponent | Txt := TrimStr(Comp.CurrentFootprint); | Txt := ReadParamText(Comp, 'Footprint'); |
-| WriteSpecParam | SCHServer.CreateObject(eParameter) | SchServer.SchObjectFactory(eParameter, eCreate_Default) |
-| WriteSpecParam | P.Hidden := True; | P.IsHidden := True; (проверить автодополнением) |
-| DrawLine/DrawCellText | ...I_SchObjectId); | ...I_ObjectAddress); |
-| DrawCellText | T.FontName := FONT_NAME; T.Size := TextH; | FontID через SchServer.FontManager.GetFontID(...) + T.FontId; Size — проверить |
-| DrawCellText | Justify_CenterCenter / Justify_CenterLeft | схемные имена вида eJustify_* — проверить автодополнением |
-| финал | Doc.DM_Save; | [VERIFY] — если нет, удалить (сохранение через SaveCurrentSheet) |
+| Const | НЕТ `TABLE_TOP_MM` | добавить `TABLE_TOP_MM = 292;` (А4 вертикальный: 297 − 5 мм рамка; уточнить у владельца) |
+| главный блок | `SCHServer.GetCurrentSheetDocument` | `SchServer.GetCurrentSchDocument` |
+| ProcessComponent | `Txt := TrimStr(Comp.CurrentFootprint);` | `Txt := ReadParamText(Comp, 'Footprint');` |
+| WriteSpecParam | `SCHServer.CreateObject(eParameter)` | `SchServer.SchObjectFactory(eParameter, eCreate_Default)` |
+| WriteSpecParam | `P.Hidden := True;` | `P.IsHidden := True;` (и проверить автодополнением) |
+| DrawLine/DrawCellText | `...I_SchObjectId);` | `...I_ObjectAddress);` |
+| DrawCellText | `T.FontName := FONT_NAME; T.Size := TextH;` | через FontID: `SchServer.FontManager.GetFontID(...)` + `T.FontId` (см. шаблон SpecForEskd.pas); `Size` — проверить |
+| DrawCellText | `Justify_CenterCenter` / `Justify_CenterLeft` | схемные имена вида `eJustify_*` — проверить автодополнением |
+| финал | `Doc.DM_Save;` | [VERIFY] — если нет, удалить (сохранение через SaveCurrentSheet) |
 
 ### 5.4 GostElementList.pas — риски (уже в Windows-1251)
 | Место | Было | Стало |
 |---|---|---|
-| Var | SchFontMgr ; (без типа) | SchFontMgr : Variant; |
-| шаг 6 | Sheet.SheetYSize | Sheet.SheetSizeY |
-| CellText | Lb.Justification := eJustify_Center; | [VERIFY] имя значения |
-| итераторы | MkSet(eComponent) | для единообразия MkSet(eSchComponent) (оба встречаются; проверить оба автодополнением) |
+| Var | `SchFontMgr     ;` (без типа) | `SchFontMgr : Variant;` |
+| шаг 6 | `Sheet.SheetYSize` | `Sheet.SheetSizeY` |
+| CellText | `Lb.Justification := eJustify_Center;` | [VERIFY] имя значения |
+| итераторы | `MkSet(eComponent)` | для единообразия `MkSet(eSchComponent)` (оба встречаются; проверить оба автодополнением) |
 
 ### 5.5 Общее для всех
 - UTF-8 файлы (SpecForEskd, Perechen_Elementov, ESKD_ElementList) перед запуском
   конвертировать в ANSI Windows-1251: Notepad++ → Кодировки → Преобразовать в ANSI.
+  Проверка: открыть в Notepad++ → меню Кодировки — галочка должна стоять на ANSI.
 - Запуск только через процедуры БЕЗ параметров.
-- Если компилятор ругнётся на ShowError/ShowInfo/ShowWarning (в TR0120 они есть,
-  но в конкретной сборке могут отсутствовать) — заменить на ShowMessage патчем.
+- Если компилятор ругнётся на `ShowError/ShowInfo/ShowWarning` (в справочнике
+  TR0120 они есть, но в конкретной сборке могут отсутствовать) — заменить на
+  `ShowMessage(...)` патчем по каждому вызову.
 
 ## 6. Кодировка: как отличить проблему кодировки от ошибки кода
 
@@ -136,7 +139,7 @@ ISch_Track и eTrack в схемном API НЕ существуют — это 
 
 ## 7. Протокол поэтапной отладки (выполняется в порядке этапов)
 
-Этап 0 — окружение. Создать отдельный файл Test00.pas (только этот код):
+Этап 0 — окружение. Создать отдельный файл `Test00.pas` (только этот код):
 
 ```pascal
 Procedure Test00_EnvCheck;
@@ -178,7 +181,7 @@ End;
 шаблону AddParamToComp (FUNCTIONS.md §1) на ПЕРВОМ компоненте; проверить,
 что параметр появился в свойствах компонента.
 
-Этап 3 — проба линии: создать одну ISch_Line по шаблону из ALGORITHM.md §7;
+Этап 3 — проба линии: создать одну `ISch_Line` по шаблону из ALGORITHM.md §7;
 если компиляция падает на каком-то члене — этот член помечается [VERIFY] и
 проверяется автодополнением.
 
@@ -194,3 +197,51 @@ End;
 2. Прогнать этапы 0–3 (Test00/Test01 — минуты).
 3. Применить патч-лист §5.2 к главной версии (может выполнить нейросеть по AI_PROMPT.md).
 4. Этап 4–5, зафиксировать результат в PROJECT_MAP §4.
+
+## 9. Журнал отладки (заполняется по результатам реальных прогонов)
+
+### Прогон 1 — 2026-12-21, SpecForEskd.pas, AD 21.8.1
+
+**Симптом:** диалог `Error: Undeclared identifier: Clear`; точка останова —
+процедура `CollectElements`, строка `Else gDesignators.Clear;` (строка 237
+версии до патча). Скрипт скомпилировался (всё до строки 237 валидно) и упал
+при исполнении.
+
+**Причина:** в DelphiScript объекты скриптовых классов создаются только через
+`CreateObject(TStringList)` — так делают все рабочие скрипты из
+Altium-Designer-addons (`CreateObject(TInterfaceList)` в RotateSymbol.pas и др.).
+`TStringList.Create` возвращает объект, члены которого движок разрешить не может;
+у скриптового `TStringList` недоступен и метод `Clear`. Глобальные переменные
+скрипта живут между запусками, поэтому ошибка проявлялась на ветке `Else`
+(объект уже существовал с прошлого прогона).
+
+**Исправление (rev. 2026-12-21, коммит b5a3960):**
+
+1. В `CollectElements` списки создаются заново при каждом запуске:
+   `gDesignators := CreateObject(TStringList); gNames := CreateObject(TStringList);`
+   — без `Nil`-проверки, без `.Clear`, без `.Free`.
+2. `eJustify_Center` не существует (перечисление TTextJustification:
+   Bottom*/Center*/Top* × Left/Center/Right). Заменено на `eJustify_CenterCenter`;
+   выравнивание передаётся параметром `Center : Boolean`, присваивание — прямое
+   (`Lbl.Justification := eJustify_CenterCenter`), как в LRJustify.pas.
+3. Убраны спорные члены: `Ln.LineStyle` (сплошная — значение по умолчанию),
+   `ServerDoc.SetModified(True)` (`DoFileSave('')` сохраняет и без него —
+   по проверенному шаблону save_document.pas из BackplaneWorks/Backplane).
+4. `Min`/`Max` заменены собственными `MinI`/`MaxI` (гарантированно есть).
+
+**Выводы для следующих прогонов (обязательны к учёту любой нейросетью):**
+
+- Члены API, стоящие В КОДЕ ДО строки первой ошибки, скомпилировались и валидны:
+  `SchObjectFactory(eParameter, eCreate_Default)`, `ParamType`, `ReadOnlyState`,
+  `IsHidden`, `Comp.AddSchObject`, `RobotManager.SendMessage`,
+  `SCHM_PrimitiveRegistration`, `I_ObjectAddress`, `Comp.SchIterator_Create`,
+  `MkSet(eParameter)`, `MilsToCoord` — их НЕ трогать.
+- Всё, что после строки ошибки, компилятором ещё не проверено — при следующем
+  падении смотреть только на НОВУЮ строку ошибки.
+- Приём «оберну в Try/Except — и сойдёт» НЕ работает для несуществующих членов:
+  типизированные интерфейсы проверяются на компиляции, а `CreateObject`-объекты
+  дают runtime-ошибку на первом же обращении к отсутствующему члену.
+- Правило fixed: ошибка → точечный патч → запись в этот журнал. Файл целиком
+  не перегенерировать.
+
+**Статус:** ожидает прогона 2.
