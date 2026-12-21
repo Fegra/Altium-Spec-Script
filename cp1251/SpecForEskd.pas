@@ -286,25 +286,21 @@ Begin
         End;
 End;
 
-{ Имя файла без каталога и без расширения }
+{ Имя файла без каталога и без расширения. ВАЖНО: имя берётся от ПОСЛЕДНЕГО
+  обратного слэша - от первого даёт задвоение каталога в пути (прогон 4). }
 Function BaseNameOfPath(P : String) : String;
-Var I, Dot : Integer;
+Var I, Dot, LastSlash : Integer;
 Begin
     Result := '';
     Dot := 0;
+    LastSlash := 0;
     For I := Length(P) DownTo 1 Do
     Begin
         If (Dot = 0) And (Copy(P, I, 1) = '.') Then Dot := I;
-        If Copy(P, I, 1) = '\' Then Break;
+        If (LastSlash = 0) And (Copy(P, I, 1) = '\') Then LastSlash := I;
     End;
-    If Dot = 0 Then Dot := Length(P) + 1;
-    I := 1;
-    While I <= Length(P) Do
-    Begin
-        If Copy(P, I, 1) = '\' Then Break;
-        Inc(I);
-    End;
-    If Dot > I Then Result := Copy(P, I, Dot - I);
+    If (Dot = 0) Or (Dot <= LastSlash) Then Dot := Length(P) + 1;
+    If Dot > LastSlash + 1 Then Result := Copy(P, LastSlash + 1, Dot - LastSlash - 1);
 End;
 
 { Диапазон обозначений группы: R1, 3 -> 'R1-R3' }
@@ -807,11 +803,15 @@ Begin
     gNameTemplate := '';
     gSettingsFile := SettingsFilePath(0);
     If gSettingsFile = '' Then Exit;
+    { Прогон 4: EFOpenError от LoadFromFile показывает диалог Altium даже
+      внутри Try/Except, поэтому к отсутствующему файлу не обращаемся
+      (FileExists - рабочий шаблон скриптов для Altium). }
+    If Not FileExists(gSettingsFile) Then Exit;
     List := CreateObject(TStringList);
     Try
         List.LoadFromFile(gSettingsFile);
     Except
-        Exit;   { файла нет - настройки по умолчанию }
+        Exit;   { не читается - настройки по умолчанию }
     End;
     I := 0;
     While I <= List.Count - 1 Do

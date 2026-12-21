@@ -331,4 +331,108 @@ Container/RemoveSchObject/RobotManager` не менялась.
 Скрипт НЕ создаёт новые листы сам (нет проверенного шаблона) — продолжение
 через новый лист пользователя + номер первой записи.
 
-**Статус:** ожидает прогона 4.
+**Статус:** v2.0 прогона НЕ было — версия заменена v3.0 по требованиям
+владельца (единое окно, размещение слева-направо, настройки схемы).
+Идентификаторы v2.0, перенесённые в v3.0 без изменений, остаются
+«не проверены исполнением» до прогона 4.
+
+### Прогон 4 (v3.0) — что НОВОГО вводится и откуда
+
+Код: `SpecForEskd.pas` + `SpecForEskd.dfm` (окно), запасная однофайловая
+версия `SpecForEskd_v2_backup.pas` (v2.0 без изменений, имена процедур
+`GenerateElementListV2Backup` / `DeleteElementListTableV2Backup`).
+
+**Новая архитектура окна — официальный механизм script form:**
+
+- Окно описано `.dfm` рядом с `.pas` (имена файлов совпадают). Класс
+  `TSpecDialog` в .pas НЕ объявляется; компоненты DFM доступны как глобальные
+  имена; обработчики объявляются как `Procedure TSpecDialog.Xxx(Sender: TObject);`.
+  **Источник:** рабочий скрипт SchParameters.pas/.dfm (Altium-Designer-addons):
+  `Var SchParm : TSchParm;`, `SchParm.ShowModal;`, `procedure TSchParm.OkButtonClick(Sender: TObject);`,
+  компоненты по имени (`ProjName.Caption := ...`) из обычной процедуры.
+- Закрытие окна: `ModalResult := mrOk;` / `ModalResult := mrCancel;` в
+  обработчике кнопки. **Источник:** офиц. документация «Forms & Components»
+  (ModalResult Example). Возврат: `MR := SpecDialog.ShowModal; If MR = mrOk ...`
+  — там же.
+- `.dfm` — текстовый формат: `object SpecDialog: TSpecDialog ... end`,
+  множества вида `Options = [goFixedVertLine, ...]` — как `Font.Style = []`
+  в SchParameters.dfm (парсер множеств подтверждён рабочим файлом).
+- Проверка правок имени/шрифта: `BtnOk.ModalResult := mrNone;` держит окно
+  открытым (mrNone — стандартный TModalResult; запасной план при ошибке
+  компиляции — числовой `0`).
+
+**Новые идентификаторы (все с источником; при ошибке менять только точку ошибки):**
+
+| Идентификатор | Источник / статус |
+|---|---|
+| `TStringGrid` (Grid, ColCount, RowCount, FixedCols, FixedRows, Cells[ACol, ARow], ColWidths[i], Row, Options) | стандартный VCL; indexed properties подтверждаются работой `gDesignators.Strings[J] := ...` (прогоны 1–3);late-bound — ошибки времени выполнения перехватываются Try/Except |
+| `TCheckBox.Checked`, `TCheckBox.Enabled`, `TButton.ModalResult`, `TEdit.Text`, `TLabel.Caption`, `TGroupBox` | стандартные VCL-члены, позднее связывание |
+| `OnSelectCell = GridSelectCell` с сигнатурой `(Sender: TObject; ACol, ARow: Integer; Var CanSelect: Boolean)` | событие TStringGrid (VCL TSelectCellEvent) |
+| `GetWorkspace.DM_FocusedProject`, `.DM_ProjectFullPath` | рабочий шаблон SchParameters.pas; в коде — через `Variant` в Try/Except (ошибка только времени выполнения) |
+| `TStringList.SaveToFile / LoadFromFile` | стандартные члены TStrings (TR0120); вызовы только в Try/Except |
+| `mrOk`, `mrCancel`, `mrNone` | офиц. документация (mrOk/mrCancel); mrNone — стандарт RTL |
+| `GetState_SheetSizeX/Y`, `CoordToMils`, `FontManager.GetFontID(...)`, `eJustify_Center/CenterLeft`, `Point()`, `ProcessControl.*`, `Client.GetDocumentByPath + DoFileSave('')`, `ShowError/ShowInfo` | перенесены из v2.0 без изменений (прогоны 1–3 / офиц. шаблоны) |
+| `ExtractFilePath/ExtractFileName` НЕ используются | замена собственными `DirOfPath/BaseNameOfPath` (Pos/Copy) — нулевой риск |
+| `SetState_IterationDepth` убран из итераторов | рекомендация COMPATIBILITY.md §5.2 (итератор по листу и так верхний уровень) |
+
+**Геометрия (требование владельца):** блоки слева направо; левые блоки — от
+нижней линии рамки (`FRAME_BOTTOM_MM = 5`), блоки над штампом — низ 72 мм
+у правой рамки, упаковка вплотную; заполнение записями: левые блоки первыми,
+в ряду над штампом — слева направо. Удаление прежней таблицы — по координатным
+спискам сетки (`gGridX/gGridY/gBlockX/gBlockXRight`): вертикальные линии
+только на координатах граф от координаты строки, горизонтальные — полная
+ширина блока на координате строки (безопаснее фильтра v2.0 и совместимо
+с таблицами v2.0: те же 185 мм / 7,5 мм / низ 72 мм).
+
+**Файл настроек:** `<ИмяЛиста>.SpecForEskd.ini` в каталоге проекта
+(`GetWorkspace.DM_FocusedProject.DM_ProjectFullPath`, при ошибке — каталог
+.SchDoc). Формат текстовый key=value; Gap=/Skip= — по обозначению строки
+(объединённая строка — диапазон R1-R3).
+
+**Что прислать после прогона:** текст панели Messages при любой ошибке
+(файл + строка). Если окно не открывается вообще — запустить
+`SpecForEskd_v2_backup.pas` (работает без DFM) и прислать текст ошибки окна.
+
+**Статус:** ожидает прогона 4 (первый прогон v3.0).
+
+### Итог прогона 4 (2026-12-21): форма ОК, одна ошибка — EFOpenError у .ini
+
+**Что подтвердилось:**
+
+1. **Механизм script form работает**: `SpecForEskd.dfm` загрузился, окно
+   открылось (ошибка возникла в `LoadSettings`, т.е. ДО `ShowModal`).
+   Официальный шаблон `TSpecDialog.Xxx(Sender)` / компоненты по имени /
+   `ShowModal` — подтверждены исполнением.
+2. `GetWorkspace.DM_FocusedProject` + `DM_ProjectFullPath` через `Variant`
+   сработали без исключения — путь проекта получен.
+3. `FileExists` доступен в DelphiScript (до правки проверен по рабочему
+   скрипту gotomation.info: `FileExists(GetWorkspace.DM_FocusedDocument.DM_FullPath)`).
+
+**Найденная ошибка** (диалог `EFOpenError «Системе не удается найти указанный
+путь»` на строке `List.LoadFromFile(gSettingsFile)`):
+
+- путь в диалоге был ЗАДВОЕН:
+  `H:\PCB Project\Vladimir\У332.730.004 ...\У332.211.001 ...\PCB Project\Vladimir\...`;
+- причина: `BaseNameOfPath` брала подстроку от **первого** обратного слэша
+  (`Copy(P, I, Dot - I)`, где I — индекс первого `\`), а не от последнего,
+  поэтому «именем» листа становилась почти половина пути;
+- **исправление**: `BaseNameOfPath` переписана через индекс последнего `\`
+  (`LastSlash`), имя = `Copy(P, LastSlash + 1, Dot - LastSlash - 1)`;
+- **исправление 2**: в `LoadSettings` добавлен заголовок
+  `If Not FileExists(gSettingsFile) Then Exit;` — к отсутствующему файлу
+  `LoadFromFile` больше не вызывается.
+
+**ВАЖНОЕ НАБЛЮДЕНИЕ (запомнить для всех правок):** исключение VCL
+(`EFOpenError` от `LoadFromFile`) показало диалог Altium **несмотря на
+`Try/Except` вокруг вызова** (строка была внутри `Try`). То есть
+`Try/Except` в DelphiScript не гарантирует тихого перехвата исключений
+поздне-связанных VCL-вызовов. Правило: **не вызывать методы, которые могут
+упасть на отсутствующем объекте/файле** — сначала проверять существование
+(`FileExists`), а `Try/Except` держать как последнюю страховку.
+`SaveToFile` в `SaveSettings` остался в `Try/Except` (путь теперь корректный,
+каталог проекта существует; при ошибке записи диалог возможен — не критично).
+
+**Статус:** исполнено; правка готова к прогону 5 (перепроверить:
+диалог больше не появляется при отсутствии .ini; после построения — создать
+`<ИмяЛиста>.SpecForEskd.ini` в каталоге проекта и убедиться, что второй запуск
+подхватывает настройки).
