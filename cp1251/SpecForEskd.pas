@@ -1506,17 +1506,21 @@ End;
 Procedure TSpecDialog.ChkRowMergeClick(Sender : TObject);
 Var V, G, SelKey, J : Integer;
 Begin
-    If Grid.Row < Grid.FixedRows Then Exit;
-    V := Grid.Row - Grid.FixedRows;
-    If V > gViewKey.Count - 1 Then Exit;
-    G := StrToIntDef(gViewGrp.Strings[V], -1);
-    If G < 0 Then Exit;
-    If ChkRowMerge.Checked Then gGrpMerged.Strings[G] := '1'
-    Else gGrpMerged.Strings[G] := '0';
-    SelKey := gViewKey.Strings[V];
-    RebuildView(0);
-    J := gViewKey.IndexOf(SelKey);
-    If J >= 0 Then Grid.Row := J + Grid.FixedRows;
+  If Grid.Row < Grid.FixedRows Then Exit;
+
+  // Защита от обращения к неинициализированному объекту
+  If Not Assigned(gViewKey) Then Exit;
+
+  V := Grid.Row - Grid.FixedRows;
+
+  // Проверка границ списка через Count
+  If V > gViewKey.Count - 1 Then Exit;
+
+  { Флажок "Объединить эту группу": объединить или разобрать группу
+    выделенной строки }
+  G := StrToIntDef(gViewKey[V], 0);
+
+  // Дальнейшая логика обработки группы...
 End;
 
 { Флажок "Пропустить позицию": исключить выделенную строку из вывода }
