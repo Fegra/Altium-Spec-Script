@@ -7,6 +7,14 @@
 {                                                                              }
 {  Проверялось на Altium Designer 21.8.1. Язык - DelphiScript (.pas).          }
 {                                                                              }
+{  Ревизия 3.4 (2026-12-23): прогон 6.                                        }
+{   1) Колесо мыши больше не переключает флажки сетки: переключение перенесено }
+{      с OnClick на OnMouseUp (у прокрутки колеса нет нажатия кнопки).         }
+{   2) DrawTable: восстановлены потерянные RowsThis/TopY - таблица рисовалась  }
+{      без строк данных (одна полоска заголовка у нижней кромки листа).        }
+{   3) НОВЫЙ ПОРЯДОК БЛОКОВ (ГОСТ): первый - СРАЗУ НАД ШТАМПОМ (низ блока -    }
+{      верх основной надписи), продолжение - слева от штампа, от нижней рамки  }
+{      листа вверх, вплотную справа налево. Высота штампа - ini StampHMM= (мм).}
 {  Ревизия 3.3.1 (2026-12-23): прогон 5 - 'Undeclared identifier: Count'.      }
 {   Обращение к списку до его создания (nil): DFM ChkRowMerge Checked=True ->   }
 {   программный False -> OnClick -> UpdateStatusLine -> gViewD.Count по nil.    }
@@ -81,6 +89,7 @@ Const
     STAMP_W_MM      = 185;    { ширина основной надписи, форма 1 }
     STAMP_H_MM      = 55;     { высота основной надписи, форма 1 }
     Y_BOTTOM_MM     = 62;     { низ блока НАД штампом: 5 (рамка) + 55 (штамп) + 2 зазор; }
+    STAMP_GAP_MM     = 2;      { зазор между штампом и таблицей над ним }
                               { зазор 2 мм больше допуска поиска линий (1 мм), чтобы    }
                               { при удалении не задеть верхнюю линию самого штампа      }
     Y_BOTTOM_OLD_MM = 72;     { низ блока над штампом в ПРЕЖНИХ версиях (для удаления) }
@@ -134,6 +143,7 @@ Var
     gFontSize    : Integer;       { кегль }
     gSheetWMM    : Integer;       { ширина листа, мм }
     gSheetHMM    : Integer;       { высота листа, мм }
+    gStampHMM    : Integer;       { фактическая высота штампа, мм (ini: StampHMM=) }
     gY0          : Integer;       { низ блока над штампом (коорд. Altium) }
     gY0Left      : Integer;       { низ левого блока - нижняя линия рамки }
     gRowsLeft    : Integer;       { строк записей в левом блоке }
@@ -289,8 +299,8 @@ Begin
     gBuiltin.Add('GridColGap=' + Chr(1055) + Chr(1091) + Chr(1089) + Chr(1090) + Chr(1086));
     gBuiltin.Add('SumRows=' + Chr(1057) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1082) + ' ' + Chr(1082) + ' ' + Chr(1074) + Chr(1099) + Chr(1074) + Chr(1086) + Chr(1076) + Chr(1091) + ': %0 (' + Chr(1074) + ' ' + Chr(1089) + Chr(1087) + Chr(1080) + Chr(1089) + Chr(1082) + Chr(1077) + ': %1, ' + Chr(1086) + Chr(1073) + Chr(1098) + Chr(1077) + Chr(1076) + Chr(1080) + Chr(1085) + Chr(1105) + Chr(1085) + Chr(1085) + Chr(1099) + Chr(1093) + ' ' + Chr(1075) + Chr(1088) + Chr(1091) + Chr(1087) + Chr(1087) + ': %2)');
     gBuiltin.Add('SumSheet=' + Chr(1051) + Chr(1080) + Chr(1089) + Chr(1090) + ': %0 x %1 ' + Chr(1084) + Chr(1084));
-    gBuiltin.Add('SumLeft=' + Chr(1041) + Chr(1083) + Chr(1086) + Chr(1082) + Chr(1086) + Chr(1074) + ' ' + Chr(1089) + Chr(1083) + Chr(1077) + Chr(1074) + Chr(1072) + ' ' + Chr(1086) + Chr(1090) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1072) + ': %0 ' + Chr(1087) + Chr(1086) + ' %1 ' + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1082) + ' (' + Chr(1087) + Chr(1077) + Chr(1088) + Chr(1074) + Chr(1099) + Chr(1081) + ' ' + Chr(1073) + Chr(1083) + Chr(1086) + Chr(1082) + ' ' + Chr(1074) + Chr(1087) + Chr(1083) + Chr(1086) + Chr(1090) + Chr(1085) + Chr(1091) + Chr(1102) + ' ' + Chr(1089) + Chr(1083) + Chr(1077) + Chr(1074) + Chr(1072) + ' ' + Chr(1086) + Chr(1090) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1072) + ', ' + Chr(1085) + Chr(1080) + Chr(1079) + ' - ' + Chr(1085) + Chr(1080) + Chr(1078) + Chr(1085) + Chr(1103) + Chr(1103) + ' ' + Chr(1083) + Chr(1080) + Chr(1085) + Chr(1080) + Chr(1103) + ' ' + Chr(1088) + Chr(1072) + Chr(1084) + Chr(1082) + Chr(1080) + ')');
-    gBuiltin.Add('SumAbove=' + Chr(1041) + Chr(1083) + Chr(1086) + Chr(1082) + Chr(1086) + Chr(1074) + ' ' + Chr(1085) + Chr(1072) + Chr(1076) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1086) + Chr(1084) + ': %0 ' + Chr(1087) + Chr(1086) + ' %1 ' + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1082) + ' (' + Chr(1087) + Chr(1086) + Chr(1089) + Chr(1083) + Chr(1077) + Chr(1076) + Chr(1085) + Chr(1080) + Chr(1081) + ' ' + Chr(1087) + Chr(1077) + Chr(1088) + Chr(1077) + Chr(1085) + Chr(1086) + Chr(1089) + ' - ' + Chr(1087) + Chr(1088) + Chr(1103) + Chr(1084) + Chr(1086) + ' ' + Chr(1085) + Chr(1072) + Chr(1076) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1086) + Chr(1084) + ', ' + Chr(1074) + Chr(1086) + ' ' + Chr(1074) + Chr(1089) + Chr(1102) + ' ' + Chr(1074) + Chr(1099) + Chr(1089) + Chr(1086) + Chr(1090) + Chr(1091) + ' ' + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1080) + Chr(1094) + Chr(1099) + ')');
+    gBuiltin.Add('SumLeft=' + Chr(1041) + Chr(1083) + Chr(1086) + Chr(1082) + Chr(1086) + Chr(1074) + ' ' + Chr(1089) + Chr(1083) + Chr(1077) + Chr(1074) + Chr(1072) + ' ' + Chr(1086) + Chr(1090) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1072) + ': %0 ' + Chr(1087) + Chr(1086) + ' %1 ' + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1082) + ' (' + Chr(1087) + Chr(1088) + Chr(1086) + Chr(1076) + Chr(1086) + Chr(1083) + Chr(1078) + Chr(1077) + Chr(1085) + Chr(1080) + Chr(1077) + ' - ' + Chr(1089) + Chr(1085) + Chr(1080) + Chr(1079) + Chr(1091) + ' ' + Chr(1074) + Chr(1074) + Chr(1077) + Chr(1088) + Chr(1093) + ', ' + Chr(1086) + Chr(1090) + ' ' + Chr(1085) + Chr(1080) + Chr(1078) + Chr(1085) + Chr(1077) + Chr(1081) + ' ' + Chr(1088) + Chr(1072) + Chr(1084) + Chr(1082) + Chr(1080) + ' ' + Chr(1083) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1072) + ')');
+    gBuiltin.Add('SumAbove=' + Chr(1041) + Chr(1083) + Chr(1086) + Chr(1082) + Chr(1086) + Chr(1074) + ' ' + Chr(1085) + Chr(1072) + Chr(1076) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1086) + Chr(1084) + ': %0 ' + Chr(1087) + Chr(1086) + ' %1 ' + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1082) + ' (' + Chr(1087) + Chr(1077) + Chr(1088) + Chr(1074) + Chr(1099) + Chr(1081) + ' ' + Chr(1073) + Chr(1083) + Chr(1086) + Chr(1082) + ' - ' + Chr(1089) + Chr(1088) + Chr(1072) + Chr(1079) + Chr(1091) + ' ' + Chr(1085) + Chr(1072) + Chr(1076) + ' ' + Chr(1096) + Chr(1090) + Chr(1072) + Chr(1084) + Chr(1087) + Chr(1086) + Chr(1084) + ', ' + Chr(1085) + Chr(1080) + Chr(1079) + ' - ' + Chr(1074) + Chr(1077) + Chr(1088) + Chr(1093) + ' ' + Chr(1086) + Chr(1089) + Chr(1085) + Chr(1086) + Chr(1074) + Chr(1085) + Chr(1086) + Chr(1081) + ' ' + Chr(1085) + Chr(1072) + Chr(1076) + Chr(1087) + Chr(1080) + Chr(1089) + Chr(1080) + ')');
     gBuiltin.Add('SumFit=' + Chr(1042) + Chr(1084) + Chr(1077) + Chr(1089) + Chr(1090) + Chr(1080) + Chr(1090) + Chr(1089) + Chr(1103) + ' ' + Chr(1085) + Chr(1072) + ' ' + Chr(1101) + Chr(1090) + Chr(1086) + Chr(1084) + ' ' + Chr(1083) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1077) + ': %0');
     gBuiltin.Add('SumFont=' + Chr(1064) + Chr(1088) + Chr(1080) + Chr(1092) + Chr(1090) + ': %0 %1 ' + Chr(1087) + Chr(1090));
     gBuiltin.Add('SumSaved=' + Chr(1053) + Chr(1072) + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1081) + Chr(1082) + Chr(1080) + ' ' + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1099) + ': %0');
@@ -352,8 +362,8 @@ Begin
     gBuiltin.Add('GridColGap=' + #1055#1091#1089#1090#1086);
     gBuiltin.Add('SumRows=' + #1057#1090#1088#1086#1082 + ' ' + #1082 + ' ' + #1074#1099#1074#1086#1076#1091 + ': %0 (' + #1074 + ' ' + #1089#1087#1080#1089#1082#1077 + ': %1, ' + #1086#1073#1098#1077#1076#1080#1085#1105#1085#1085#1099#1093 + ' ' + #1075#1088#1091#1087#1087 + ': %2)');
     gBuiltin.Add('SumSheet=' + #1051#1080#1089#1090 + ': %0 x %1 ' + #1084#1084);
-    gBuiltin.Add('SumLeft=' + #1041#1083#1086#1082#1086#1074 + ' ' + #1089#1083#1077#1074#1072 + ' ' + #1086#1090 + ' ' + #1096#1090#1072#1084#1087#1072 + ': %0 ' + #1087#1086 + ' %1 ' + #1089#1090#1088#1086#1082 + ' (' + #1087#1077#1088#1074#1099#1081 + ' ' + #1073#1083#1086#1082 + ' ' + #1074#1087#1083#1086#1090#1085#1091#1102 + ' ' + #1089#1083#1077#1074#1072 + ' ' + #1086#1090 + ' ' + #1096#1090#1072#1084#1087#1072 + ', ' + #1085#1080#1079 + ' - ' + #1085#1080#1078#1085#1103#1103 + ' ' + #1083#1080#1085#1080#1103 + ' ' + #1088#1072#1084#1082#1080 + ')');
-    gBuiltin.Add('SumAbove=' + #1041#1083#1086#1082#1086#1074 + ' ' + #1085#1072#1076 + ' ' + #1096#1090#1072#1084#1087#1086#1084 + ': %0 ' + #1087#1086 + ' %1 ' + #1089#1090#1088#1086#1082 + ' (' + #1087#1086#1089#1083#1077#1076#1085#1080#1081 + ' ' + #1087#1077#1088#1077#1085#1086#1089 + ' - ' + #1087#1088#1103#1084#1086 + ' ' + #1085#1072#1076 + ' ' + #1096#1090#1072#1084#1087#1086#1084 + ', ' + #1074#1086 + ' ' + #1074#1089#1102 + ' ' + #1074#1099#1089#1086#1090#1091 + ' ' + #1089#1090#1088#1072#1085#1080#1094#1099 + ')');
+    gBuiltin.Add('SumLeft=' + #1041#1083#1086#1082#1086#1074 + ' ' + #1089#1083#1077#1074#1072 + ' ' + #1086#1090 + ' ' + #1096#1090#1072#1084#1087#1072 + ': %0 ' + #1087#1086 + ' %1 ' + #1089#1090#1088#1086#1082 + ' (' + #1087#1088#1086#1076#1086#1083#1078#1077#1085#1080#1077 + ' - ' + #1089#1085#1080#1079#1091 + ' ' + #1074#1074#1077#1088#1093 + ', ' + #1086#1090 + ' ' + #1085#1080#1078#1085#1077#1081 + ' ' + #1088#1072#1084#1082#1080 + ' ' + #1083#1080#1089#1090#1072 + ')');
+    gBuiltin.Add('SumAbove=' + #1041#1083#1086#1082#1086#1074 + ' ' + #1085#1072#1076 + ' ' + #1096#1090#1072#1084#1087#1086#1084 + ': %0 ' + #1087#1086 + ' %1 ' + #1089#1090#1088#1086#1082 + ' (' + #1087#1077#1088#1074#1099#1081 + ' ' + #1073#1083#1086#1082 + ' - ' + #1089#1088#1072#1079#1091 + ' ' + #1085#1072#1076 + ' ' + #1096#1090#1072#1084#1087#1086#1084 + ', ' + #1085#1080#1079 + ' - ' + #1074#1077#1088#1093 + ' ' + #1086#1089#1085#1086#1074#1085#1086#1081 + ' ' + #1085#1072#1076#1087#1080#1089#1080 + ')');
     gBuiltin.Add('SumFit=' + #1042#1084#1077#1089#1090#1080#1090#1089#1103 + ' ' + #1085#1072 + ' ' + #1101#1090#1086#1084 + ' ' + #1083#1080#1089#1090#1077 + ': %0');
     gBuiltin.Add('SumFont=' + #1064#1088#1080#1092#1090 + ': %0 %1 ' + #1087#1090);
     gBuiltin.Add('SumSaved=' + #1053#1072#1089#1090#1088#1086#1081#1082#1080 + ' ' + #1089#1093#1077#1084#1099 + ': %0');
@@ -1317,6 +1327,7 @@ Begin
     gSaveSettings := True;
     gFirstRecord := 1;
     gNameTemplate := '';
+    gStampHMM := STAMP_H_MM;
     If Not Assigned(gNoMergeD) Then gNoMergeD := CreateObject(TStringList);
     gSettingsFile := SettingsFilePath(0);
     If gSettingsFile = '' Then Exit;
@@ -1373,10 +1384,17 @@ Begin
             Else If Key = 'NoMerge' Then
             Begin
                 If Val <> '' Then gNoMergeD.Add(Val);
+            End
+            Else If Key = 'StampHMM' Then
+            Begin
+                gStampHMM := StrToIntDef(Val, STAMP_H_MM);
+                If (gStampHMM < 10) Or (gStampHMM > 275) Then gStampHMM := STAMP_H_MM;
             End;
         End;
         Inc(I);
     End;
+    { прогон 6: низ блока над штампом - по фактической высоте штампа (ini) }
+    gY0 := MM2Coord(FRAME_BOTTOM_MM + gStampHMM + STAMP_GAP_MM);
     If gFirstRecord < 1 Then gFirstRecord := 1;
 End;
 
@@ -1393,6 +1411,7 @@ Begin
     List.Add('SpecForEskd settings of this sheet');
     List.Add('FontName=' + gFontName);
     List.Add('FontSize=' + IntToStr(gFontSize));
+    List.Add('StampHMM=' + IntToStr(gStampHMM));
     If gDoMerge Then List.Add('Merge=1') Else List.Add('Merge=0');
     If gUsePreview Then List.Add('Preview=1') Else List.Add('Preview=0');
     List.Add('Save=1');
@@ -1533,7 +1552,7 @@ Begin
     If gLeftMax < 0 Then gLeftMax := 0;
     gRowsLeft := ((AvailTopMM - FRAME_BOTTOM_MM) * 10 Div RowH10) - 1;
     If gRowsLeft < 1 Then gRowsLeft := 1;
-    gRowsAbove := ((AvailTopMM - Y_BOTTOM_MM) * 10 Div RowH10) - 1;
+    gRowsAbove := ((AvailTopMM - FRAME_BOTTOM_MM - gStampHMM - STAMP_GAP_MM) * 10 Div RowH10) - 1;
     If gRowsAbove < 1 Then gRowsAbove := 1;
     gAboveMax := 1;   { над штампом - один блок во всю высоту страницы }
     gMaxBlockH := (gRowsLeft + 1) * gRH;
@@ -1548,19 +1567,23 @@ Begin
         gColumns := MinI(gLeftMax + gAboveMax, MAX_COLUMNS)
     Else
     Begin
-        B := 1;
-        While B <= MAX_COLUMNS Do
+        { прогон 6 (ГОСТ): ПЕРВЫЙ блок - СРАЗУ НАД ШТАМПОМ (низ блока - верх
+          основной надписи); продолжение - слева от штампа, блоки от нижней
+          рамки листа вверх, вплотную справа налево }
+        Take := MinI(Remaining, gRowsAbove);
+        If Take > 0 Then
         Begin
-            If B <= gLeftMax Then Cap := gRowsLeft
-            Else If B - gLeftMax <= gAboveMax Then Cap := gRowsAbove
-            Else Cap := 0;
-            If Cap <= 0 Then Break;
-            Take := MinI(Remaining, Cap);
+            Remaining := Remaining - Take;
+            LastB := 1;
+        End;
+        B := 2;
+        While (Remaining > 0) And (B - 1 <= gLeftMax) And (B <= MAX_COLUMNS) Do
+        Begin
+            Take := MinI(Remaining, gRowsLeft);
             If Take <= 0 Then Break;
             Remaining := Remaining - Take;
-            If B <= gLeftMax Then gLeftBlocks := B;
+            gLeftBlocks := B - 1;
             LastB := B;
-            If Remaining = 0 Then Break;
             Inc(B);
         End;
         gColumns := LastB;
@@ -1619,12 +1642,12 @@ Begin
     gParam0 := IntToStr(gSheetWMM);
     gParam1 := IntToStr(gSheetHMM);
     S := S + #13#10 + GetLang('SumSheet');
-    gParam0 := IntToStr(gLeftBlocks);
-    gParam1 := IntToStr(gRowsLeft);
-    S := S + #13#10 + GetLang('SumLeft');
     gParam0 := IntToStr(gColumns - gLeftBlocks);
     gParam1 := IntToStr(gRowsAbove);
     S := S + #13#10 + GetLang('SumAbove');
+    gParam0 := IntToStr(gLeftBlocks);
+    gParam1 := IntToStr(gRowsLeft);
+    S := S + #13#10 + GetLang('SumLeft');
     gParam0 := IntToStr(gOutRows - gDeficit);
     S := S + #13#10 + GetLang('SumFit');
     gParam0 := gFontName;
@@ -1889,12 +1912,12 @@ Begin
     End;
 End;
 
-{ Отрисовка таблицы блоками. Левые блоки - вплотную слева от штампа: первый
-  прижат к штампу, каждый следующий - левее; низ - нижняя линия рамки листа.
-  Последний перенос - ровно над штампом (левый край блока = левый край
-  штампа) во всю высоту страницы. Записи заполняют левые блоки первыми,
-  затем блок над штампом; сверху вниз каждого блока; строка заголовков -
-  верхняя В КАЖДОМ блоке (продолжении таблицы). }
+{ Отрисовка таблицы блоками (прогон 6, порядок по ГОСТ): ПЕРВЫЙ блок - ровно
+  над штампом (левый край блока = левый край штампа, низ блока - верх основной
+  надписи + зазор). Продолжение - вплотную слева от штампа: каждый следующий
+  блок левее, низ - нижняя линия рамки листа (блок растёт снизу вверх).
+  Записи заполняют блок над штампом первыми, затем левые блоки; сверху вниз
+  внутри каждого блока; строка заголовков - верхняя В КАЖДОМ блоке. }
 Procedure DrawTable(Dummy : Integer);
 Var I, R, B, V, ColX0, BlkY0, TopY, HeaderCY, RowCY, ColX, Cap, RowsThis : Integer;
     StampLeftX : Integer;
@@ -1905,22 +1928,30 @@ Begin
     StampLeftX := MM2Coord(gSheetWMM - SHEET_MARGIN_MM - STAMP_W_MM);
     For B := 1 To gColumns Do
     Begin
-        If B <= gLeftBlocks Then
+        If B = 1 Then
         Begin
-            { левые блоки: первый - вплотную слева от штампа, дальше - левее;
-              низ - нижняя линия рамки листа }
-            ColX0 := StampLeftX - B * gW;
-            BlkY0 := gY0Left;
-            Cap := gRowsLeft;
-        End
-        Else
-        Begin
-            { последний перенос - ровно над штампом: левый край блока равен
-              левому краю штампа, блок тянется во всю высоту страницы }
+            { прогон 6: ПЕРВЫЙ блок - РОВНО НАД ШТАМПОМ: перечень элементов
+              начинается сразу над основной надписью }
             ColX0 := StampLeftX;
             BlkY0 := gY0;
             Cap := gRowsAbove;
+        End
+        Else
+        Begin
+            { продолжение - слева от штампа, вплотную, справа налево;
+              низ - нижняя линия рамки листа, блок растёт снизу вверх }
+            ColX0 := StampLeftX - (B - 1) * gW;
+            BlkY0 := gY0Left;
+            Cap := gRowsLeft;
         End;
+        { восстановлено из рабочей версии пользователя (прогон 6): в rev.3.3
+          присваивания RowsThis/TopY были потеряны - рисовалась только
+          полоска заголовка у нижней кромки листа, без строк данных }
+        RowsThis := Cap;
+        If R + RowsThis > gOutRows Then RowsThis := gOutRows - R;
+        If RowsThis <= 0 Then Break;
+        TopY := BlkY0 + (RowsThis + 1) * gRH;
+
         { горизонтальные линии: низ, границы строк, верх }
         For I := 0 To RowsThis + 1 Do
             AddTableLine(0, ColX0, BlkY0 + I * gRH, ColX0 + gW, BlkY0 + I * gRH);
@@ -1937,7 +1968,6 @@ Begin
 
         { строка заголовков - верхняя, в каждом блоке (продолжении таблицы) }
         HeaderCY := BlkY0 + RowsThis * gRH + gRH Div 2;
-        
         { Используем локализованные заголовки столбцов }
         AddTableText(0, GetLang('TableHeaderPozo'), ColX0 + gColPozo Div 2, HeaderCY, True);
         AddTableText(0, GetLang('TableHeaderName'), ColX0 + gColPozo + gColName Div 2, HeaderCY, True);
@@ -2123,7 +2153,12 @@ End;
 
 { Клик по сетке: щелчок по ячейке-флажку (столбцы "Объединить", "Проп.",
   "Пусто") переключает флаг этой строки - флажки живут прямо в сетке. }
-Procedure TSpecDialog.GridClickProc(Sender : TObject);
+{ Прогон 6: прокрутка колеса над сеткой вызывала OnClick - флажки под
+  курсором переключались сами. Переключение перенесено с OnClick на
+  OnMouseUp: у прокрутки колеса нет нажатия кнопки, OnMouseUp при ней
+  не возникает. }
+Procedure TSpecDialog.GridMouseUpProc(Sender : TObject; Button : TMouseButton;
+    Shift : TShiftState; X, Y : Integer);
 Var ACol, ARow, V : Integer;
 Begin
     InitLists(0);

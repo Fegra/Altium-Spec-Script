@@ -27,7 +27,7 @@ object SpecDialog: TSpecDialog
     Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goEditing]
     TabOrder = 0
     OnSelectCell = GridSelectCell
-    OnClick = GridClickProc
+    OnMouseUp = GridMouseUpProc
   end
   object LblStatus: TLabel
     Left = 8
