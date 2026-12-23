@@ -89,8 +89,6 @@ object SpecDialog: TSpecDialog
       Width = 208
       Height = 17
       Caption = 'Объединять одинаковые обозначения'
-      Checked = True
-      State = cbChecked
       TabOrder = 0
       OnClick = ChkMergeClick
     end
@@ -100,8 +98,6 @@ object SpecDialog: TSpecDialog
       Width = 208
       Height = 17
       Caption = 'Сводка размещения перед отрисовкой'
-      Checked = True
-      State = cbChecked
       TabOrder = 1
     end
     object ChkSaveSettings: TCheckBox
@@ -110,8 +106,6 @@ object SpecDialog: TSpecDialog
       Width = 208
       Height = 17
       Caption = 'Сохранять настройки для этой схемы'
-      Checked = True
-      State = cbChecked
       TabOrder = 2
     end
   end
@@ -128,8 +122,6 @@ object SpecDialog: TSpecDialog
       Width = 208
       Height = 17
       Caption = 'Объединить эту группу'
-      Checked = True
-      State = cbChecked
       TabOrder = 0
       OnClick = ChkRowMergeClick
     end

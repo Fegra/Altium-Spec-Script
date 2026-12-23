@@ -436,3 +436,55 @@ Container/RemoveSchObject/RobotManager` не менялась.
 диалог больше не появляется при отсутствии .ini; после построения — создать
 `<ИмяЛиста>.SpecForEskd.ini` в каталоге проекта и убедиться, что второй запуск
 подхватывает настройки).
+
+### Итог прогона 5 (2026-12-23): 'Undeclared identifier: Count' на gViewD.Count
+
+**Симптом:** диалог `Undeclared identifier: Count`, точка останова -
+`gParam0 := IntToStr(gViewD.Count);` (первая строка `UpdateStatusLine`).
+
+**Причина (установлена точно):** в Altium обращение к члену объекта
+(`.Count`), который ЕЩЁ НЕ СОЗДАН (nil), даёт именно
+`Undeclared identifier: <имя члена>`, а не access violation. Путь:
+в `SpecForEskd.dfm` у `ChkRowMerge` хранилось `Checked = True`;
+`FillDialogFromState` ставит `ChkRowMerge.Checked := False` - Altium
+вызывает `OnClick` при ПРОГРАММНОМ изменении Checked (наблюдение
+ревизии 3.2) - `ChkRowMergeClick` -> `UpdateStatusLine` ->
+`gViewD.Count`, а первый `RebuildView` (который создаёт gViewD) идёт
+СТРОКОЙ ПОЗЖЕ. Обход пользователя в rev.b9df082
+("If Not Assigned(gViewKey) Then Exit" с комментарием "Защита от
+обращения к неинициализированному объекту") - тот же класс ошибки.
+
+**ВАЖНОЕ ПРАВИЛО (дополнение к правилу прогона 4):** каждый обработчик
+формы может выполниться РАНЬШЕ основного потока (программные OnClick,
+события сетки при раскладке). Нельзя обращаться к глобальным спискам
+без проверки `If Not Assigned(X) Then Exit;`.
+
+**Правка 3.3.1 (системный вариант обхода пользователя):**
+
+1. `InitLists` - идемпотентное (`If Not Assigned`) создание ВСЕХ
+   глобальных списков; вызывается первым делом в `GenerateElementList`
+   и в КАЖДОМ обработчике формы (GridSelectCell, GridClickProc,
+   ChkMergeClick, ChkRowMergeClick, ChkRowSkipClick, ChkRowGapClick).
+2. Гвардии `If Not Assigned(...) Then Exit;` во всех процедурах,
+   читающих списки: UpdateStatusLine, CountSkipped, CountGaps,
+   IsSkippedRow/IsGapRow (+ границы строки V), RebuildView,
+   SortElements, BuildGroups, BuildOutputStream, ShowPlacementSummary,
+   ApplyEditedNames, SaveSettings, SyncRowPanel/Toggle* (были).
+3. `FillDialogFromState`: весь блок установки Checked обёрнут в
+   `gSyncRowChecks := True / Try ... Finally gSyncRowChecks := False`
+   - программные OnClick выходят сразу.
+4. `ChkMergeClick`: добавлен `If gSyncRowChecks Then Exit;` и
+   гвардия `gDesignators` (раньше у него не было защиты вовсе).
+5. DFM: убраны все `Checked = True` / `State = cbChecked`
+   (состояние флажков задаёт только код) - источник каскада устранён.
+6. `RebuildView`: зажим `If I < 0 Then I := 0;` - корректная работа
+   на пустых данных (обработчик мог вызваться до заполнения).
+
+**Урок по проверкам:** баланс begin/try/end надо считать ПО ПРАВИЛАМ
+PASCAL (комментарии не вкладываются, первые `{`...`}` закрывают;
+`{`/`}` внутри строк - данные). Наивный подсчёт дважды маскировал бы
+незакрытую шапку-комментарий (0/0/0 - вакуумно зелёный баланс);
+теперь в скрипте - токенизатор строк/комментариев + assert b >= 50.
+
+**Статус:** исполнено; ожидает прогона 6: окно открывается без
+диалогов, флажки держатся, построение и просмотр работают.

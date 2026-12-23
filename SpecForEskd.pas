@@ -7,6 +7,12 @@
 {                                                                              }
 {  Проверялось на Altium Designer 21.8.1. Язык - DelphiScript (.pas).          }
 {                                                                              }
+{  Ревизия 3.3.1 (2026-12-23): прогон 5 - 'Undeclared identifier: Count'.      }
+{   Обращение к списку до его создания (nil): DFM ChkRowMerge Checked=True ->   }
+{   программный False -> OnClick -> UpdateStatusLine -> gViewD.Count по nil.    }
+{   Обход как у пользователя (b9df082), но системно: InitLists в каждом         }
+{   обработчике, гвардии Assigned, блок Checked под гвардией gSyncRowChecks,    }
+{   DFM без Checked=True, зажим I<0 в RebuildView.                              }
 {  Ревизия 3.3 (2026-12-22):                                                   }
 {   - ЛОКАЛИЗАЦИЯ: весь русский текст интерфейса ВСТРОЕН в скрипт - строки      }
 {     собираются из кодов символов (Chr, запасной вариант #-литералы), поэтому  }
@@ -817,6 +823,7 @@ Procedure SortElements(Dummy : Integer);
 Var I, J : Integer;
     TD, TN : String;
 Begin
+    If Not Assigned(gDesignators) Then Exit;
     I := 1;
     While I <= gDesignators.Count - 1 Do
     Begin
@@ -847,6 +854,7 @@ Procedure BuildGroups(Dummy : Integer);
 Var I, J, Q, G, Num, NNum : Integer;
     Des, Pfx, NPfx : String;
 Begin
+    If Not Assigned(gDesignators) Then Exit;
     gGrpStart  := CreateObject(TStringList);
     gGrpCnt    := CreateObject(TStringList);
     gGrpMerged := CreateObject(TStringList);
@@ -917,14 +925,56 @@ Begin
 End;
 
 { Строка просмотра пропущена (исключена из вывода) }
+{ Однократное создание ВСЕХ глобальных списков (идемпотентно).
+  Прогон 5: обращение к .Count у ещё не созданного объекта даёт в Altium
+  'Undeclared identifier: Count' - поэтому каждый обработчик формы
+  вызывает InitLists первым делом (обход пользователя из rev.b9df082:
+  'If Not Assigned(...) Then Exit', теперь системно). }
+Procedure InitLists(Dummy : Integer);
+Begin
+    If Not Assigned(gBuiltin) Then gBuiltin := CreateObject(TStringList);
+    If Not Assigned(gLang) Then gLang := CreateObject(TStringList);
+    If Not Assigned(gDesignators) Then gDesignators := CreateObject(TStringList);
+    If Not Assigned(gNames) Then gNames := CreateObject(TStringList);
+    If Not Assigned(gGrpStart) Then gGrpStart := CreateObject(TStringList);
+    If Not Assigned(gGrpCnt) Then gGrpCnt := CreateObject(TStringList);
+    If Not Assigned(gGrpMerged) Then gGrpMerged := CreateObject(TStringList);
+    If Not Assigned(gRawGrp) Then gRawGrp := CreateObject(TStringList);
+    If Not Assigned(gRawHead) Then gRawHead := CreateObject(TStringList);
+    If Not Assigned(gViewD) Then gViewD := CreateObject(TStringList);
+    If Not Assigned(gViewN) Then gViewN := CreateObject(TStringList);
+    If Not Assigned(gViewQ) Then gViewQ := CreateObject(TStringList);
+    If Not Assigned(gViewKey) Then gViewKey := CreateObject(TStringList);
+    If Not Assigned(gViewGrp) Then gViewGrp := CreateObject(TStringList);
+    If Not Assigned(gViewRaw) Then gViewRaw := CreateObject(TStringList);
+    If Not Assigned(gNoMergeD) Then gNoMergeD := CreateObject(TStringList);
+    If Not Assigned(gOutSrc) Then gOutSrc := CreateObject(TStringList);
+    If Not Assigned(gBlockX) Then gBlockX := CreateObject(TStringList);
+    If Not Assigned(gBlockXRight) Then gBlockXRight := CreateObject(TStringList);
+    If Not Assigned(gGridX) Then gGridX := CreateObject(TStringList);
+    If Not Assigned(gGridY) Then gGridY := CreateObject(TStringList);
+    If Not Assigned(gEditedD) Then gEditedD := CreateObject(TStringList);
+    If Not Assigned(gEditedN) Then gEditedN := CreateObject(TStringList);
+    If Not Assigned(gSkipD) Then gSkipD := CreateObject(TStringList);
+    If Not Assigned(gGapD) Then gGapD := CreateObject(TStringList);
+End;
+
 Function IsSkippedRow(V : Integer) : Boolean;
 Begin
+    Result := False;
+    If Not Assigned(gViewKey) Then Exit;
+    If (V < 0) Or (V > gViewKey.Count - 1) Then Exit;
+    If Not Assigned(gSkipD) Then Exit;
     Result := gSkipD.IndexOf(gViewKey.Strings[V]) >= 0;
 End;
 
 { Перед строкой просмотра выводится пустая строка таблицы }
 Function IsGapRow(V : Integer) : Boolean;
 Begin
+    Result := False;
+    If Not Assigned(gViewKey) Then Exit;
+    If (V < 0) Or (V > gViewKey.Count - 1) Then Exit;
+    If Not Assigned(gGapD) Then Exit;
     Result := gGapD.IndexOf(gViewKey.Strings[V]) >= 0;
 End;
 
@@ -932,6 +982,7 @@ Function CountSkipped(Dummy : Integer) : Integer;
 Var V : Integer;
 Begin
     Result := 0;
+    If Not Assigned(gViewKey) Then Exit;
     V := 0;
     While V <= gViewKey.Count - 1 Do
     Begin
@@ -944,6 +995,7 @@ Function CountGaps(Dummy : Integer) : Integer;
 Var V : Integer;
 Begin
     Result := 0;
+    If Not Assigned(gViewKey) Then Exit;
     V := 0;
     While V <= gViewKey.Count - 1 Do
     Begin
@@ -955,6 +1007,7 @@ End;
 { Статусная строка под сеткой (единая точка - вместо трёх хардкодов) }
 Procedure UpdateStatusLine(Dummy : Integer);
 Begin
+    If Not Assigned(gViewD) Then Exit;
     gParam0 := IntToStr(gViewD.Count);
     gParam1 := IntToStr(gMergeCount);
     gParam2 := IntToStr(CountSkipped(0));
@@ -1073,6 +1126,7 @@ Procedure RebuildView(Dummy : Integer);
 Var I, V, G, Q, NStart, NNum : Integer;
     Des, Pfx : String;
 Begin
+    If Not Assigned(gDesignators) Then Exit;
     gViewD   := CreateObject(TStringList);
     gViewN   := CreateObject(TStringList);
     gViewQ   := CreateObject(TStringList);
@@ -1081,6 +1135,7 @@ Begin
     gViewRaw := CreateObject(TStringList);
     gMergeCount := 0;
     I := gFirstRecord - 1;
+    If I < 0 Then I := 0;
     While I <= gDesignators.Count - 1 Do
     Begin
         G := StrToIntDef(gRawGrp.Strings[I], -1);
@@ -1198,13 +1253,21 @@ Begin
     EdFirstRecord.Text := IntToStr(gFirstRecord);
     EdTemplate.Text := gNameTemplate;
     
-    { Состояние чекбоксов }
-    ChkMerge.Checked := gDoMerge;
-    ChkPreview.Checked := gUsePreview;
-    ChkSaveSettings.Checked := gSaveSettings;
-    ChkRowMerge.Checked := False;
-    ChkRowSkip.Checked := False;
-    ChkRowGap.Checked := False;
+    { Состояние чекбоксов. Прогон 5: программное изменение Checked в Altium
+      вызывает OnClick (ChkRowMerge: в DFM Checked=True, здесь False ->
+      OnClick -> UpdateStatusLine до RebuildView -> gViewD.Count по nil ->
+      'Undeclared identifier: Count'). Весь блок под гвардией. }
+    gSyncRowChecks := True;
+    Try
+        ChkMerge.Checked := gDoMerge;
+        ChkPreview.Checked := gUsePreview;
+        ChkSaveSettings.Checked := gSaveSettings;
+        ChkRowMerge.Checked := False;
+        ChkRowSkip.Checked := False;
+        ChkRowGap.Checked := False;
+    Finally
+        gSyncRowChecks := False;
+    End;
     
     RebuildView(0);
 End;
@@ -1323,6 +1386,9 @@ Var List : TStringList;
     V, G, SI : Integer;
 Begin
     If (Not gSaveSettings) Or (gSettingsFile = '') Then Exit;
+    If Not Assigned(gSkipD) Then Exit;
+    If Not Assigned(gGapD) Then Exit;
+    If Not Assigned(gNoMergeD) Then Exit;
     List := CreateObject(TStringList);
     List.Add('SpecForEskd settings of this sheet');
     List.Add('FontName=' + gFontName);
@@ -1377,6 +1443,7 @@ Procedure BuildOutputStream(Dummy : Integer);
 Var V : Integer;
 Begin
     gOutSrc := CreateObject(TStringList);
+    If Not Assigned(gViewD) Then Exit;
     V := 0;
     While V <= gViewD.Count - 1 Do
     Begin
@@ -1544,6 +1611,7 @@ End;
 Procedure ShowPlacementSummary(Dummy : Integer);
 Var S : String;
 Begin
+    If Not Assigned(gViewD) Then Exit;
     gParam0 := IntToStr(gOutRows);
     gParam1 := IntToStr(gViewD.Count);
     gParam2 := IntToStr(gMergeCount);
@@ -1915,6 +1983,7 @@ Var Iter : ISch_Iterator;
     Des  : String;
     Idx  : Integer;
 Begin
+    If Not Assigned(gEditedD) Then Exit;
     If gEditedD.Count = 0 Then Exit;
     Iter := gDoc.SchIterator_Create;
     If Iter = Nil Then Exit;
@@ -2005,6 +2074,7 @@ End;
 Procedure TSpecDialog.GridSelectCell(Sender : TObject; ACol, ARow : Integer; Var CanSelect : Boolean);
 Var V : Integer;
 Begin
+    InitLists(0);
     If ARow < Grid.FixedRows Then
     Begin
         gSelRow := -1;
@@ -2024,6 +2094,7 @@ End;
   а не пытается парсить обозначение из gViewKey. }
 Procedure TSpecDialog.ChkRowMergeClick(Sender : TObject);
 Begin
+    InitLists(0);
     If gSyncRowChecks Then Exit;
     ToggleMergeRow(gSelRow);
     SyncRowPanel(gSelRow);
@@ -2033,6 +2104,7 @@ End;
 { Флажок "Пропустить позицию": исключить выделенную строку из вывода }
 Procedure TSpecDialog.ChkRowSkipClick(Sender : TObject);
 Begin
+    InitLists(0);
     If gSyncRowChecks Then Exit;
     ToggleSkipRow(gSelRow);
     SyncRowPanel(gSelRow);
@@ -2042,6 +2114,7 @@ End;
 { Флажок "Пустая строка перед записью": пропуск строки в таблице на листе }
 Procedure TSpecDialog.ChkRowGapClick(Sender : TObject);
 Begin
+    InitLists(0);
     If gSyncRowChecks Then Exit;
     ToggleGapRow(gSelRow);
     SyncRowPanel(gSelRow);
@@ -2053,6 +2126,7 @@ End;
 Procedure TSpecDialog.GridClickProc(Sender : TObject);
 Var ACol, ARow, V : Integer;
 Begin
+    InitLists(0);
     If gSyncRowChecks Then Exit;
     If Not Assigned(gViewKey) Then Exit;
     ACol := Grid.Col;
@@ -2073,6 +2147,9 @@ End;
 Procedure TSpecDialog.ChkMergeClick(Sender : TObject);
 Var SelV : Integer;
 Begin
+    InitLists(0);
+    If gSyncRowChecks Then Exit;
+    If Not Assigned(gDesignators) Then Exit;
     If Grid.Row >= Grid.FixedRows Then SelV := Grid.Row - Grid.FixedRows
     Else SelV := -1;
     gDoMerge := ChkMerge.Checked;
@@ -2161,9 +2238,7 @@ Begin
       во встроенной локализации, ini только переопределяет отдельные строки }
     LoadLanguage(0);
     ComputeGeometry(0);
-    gSkipD := CreateObject(TStringList);
-    gGapD := CreateObject(TStringList);
-    gNoMergeD := CreateObject(TStringList);
+    InitLists(0);
     LoadSettings(0);
 
 
