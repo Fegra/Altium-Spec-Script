@@ -659,3 +659,33 @@ ISch_* - registered, можно типизированно. Параметры �
 **Статус:** исполнено; ожидает прогона 10: проверить в Altium - флажок
 "по обозначению" на реальных строках, перегрузка, сбор с многостраничного
 проекта, низкий штамп, названия групп в таблице и их редактирование.
+
+### Прогон 10 (2026-12-24): rev.3.7а - фикс "Undeclared identifier: DM_DocumentCount"
+
+Ошибка при запуске v3.7 в Altium. Причина: Variant-позднее связывание не
+работает с DM-интерфейсами - они не dual (нет IDispatch), движок не может
+разрешить член даже на объекте в переменной, причём ошибка выскакивает
+в диалог, НЕ глотаясь Try/Except. Урок прогона 9 ("DM через Variant")
+ОШИБОЧЕН - исправлен.
+
+Правильный подход: типизированные интерфейсы IProject и IDocument -
+registered-типы DScript (шаблон из документации Altium):
+  Proj := GetWorkspace.DM_FocusedProject;   { Proj : IProject }
+  N := Proj.DM_DocumentCount;               { число документов проекта }
+  Doc2 := Proj.DM_Documents(I);             { Doc2 : IDocument }
+  Doc2.DM_DocumentKind = 'SCH';             { 'SCH'/'PCB'/'PCBLIB'/... }
+  Doc2.DM_FullPath                          { полный путь файла }
+Изменено: CollectElements (Proj : IProject, Doc2 : IDocument, If Proj = Nil
+Then N := -1 - откат к текущему листу), SettingsFilePath (Proj : IProject -
+Variant-вариант тихо падал и настройки всегда сохранялись рядом со схемой,
+а не в каталоге проекта).
+
+**Урок по интеграции (окончательный):** registered-типы DScript:
+ISch_* (ISch_Document, ISch_Component...), IProject, IDocument, IWorkspace,
+IClient, TStringList (через CreateObject). НЕ dual и недоступны скрипту:
+прочие DM-*, внутренние интерфейсы. Variant-член вызывать нельзя -
+"Undeclared identifier" вне зависимости от Try/Except. Raise в DelphiScript -
+только с объектом-исключением (использовать флаги/Nil-проверки).
+
+**Статус:** исполнено; ожидает прогона 11: повторить запуск в Altium -
+сбор с проекта, сохранение настроек, остальные доработки прогона 9.

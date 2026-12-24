@@ -20,6 +20,10 @@
 {      обозначений выводятся пустая строка и строка названия группы            }
 {      ("Резисторы", "Конденсаторы", ...); названия групп редактируются в      }
 {      окне и сохраняются в ini (искусственные группы).                       }
+{  Ревизия 3.7а (2026-12-24): прогон 10 - фикс ошибки "Undeclared identifier:  }
+{  DM_DocumentCount": DM-интерфейсы не dual, Variant-доступ невозможен;        }
+{  сбор с проекта и файл настроек переведены на типизированные IProject и      }
+{  IDocument (registered-типы DScript).                                       }
 {  Ревизия 3.6 (2026-12-23): прогон 8.                                        }
 {   Распределение строк по правилам владельца: 1) влезает над штампом целиком  }
 {   - один блок над штампом; 2) иначе над штампом - продолжение В ПОЛНУЮ       }
@@ -1068,11 +1072,13 @@ End;
 { Сбор компонентов: текущий лист либо ВСЕ листы схемы проекта (прогон 9,
   флажок "Читать обозначения с проекта"). Закрытые листы открываются
   программно (Client.OpenDocument). Нет проекта или ошибка чтения - только
-  текущий лист. DM-интерфейсы проекта - через Variant: не registered-типы
-  DScript, ошибка должна быть времени выполнения и перехватываться. }
+  текущий лист. Прогон 10: DM-интерфейсы НЕ dual - Variant-позднее
+  связывание падает даже под Try/Except ("Undeclared identifier:
+  DM_DocumentCount"). Работают ТОЛЬКО типизированные IProject/IDocument -
+  они registered в DScript (шаблон из документации Altium). }
 Procedure CollectElements(Dummy : Integer);
-Var Proj  : Variant;
-    Doc2  : Variant;
+Var Proj  : IProject;
+    Doc2  : IDocument;
     D     : ISch_Document;
     I, N  : Integer;
     Path, Kind : String;
@@ -1086,7 +1092,8 @@ Begin
     Begin
         Try
             Proj := GetWorkspace.DM_FocusedProject;
-            N := Proj.DM_DocumentCount;
+            If Proj = Nil Then N := -1        { нет проекта: цикл не выполняется }
+            Else N := Proj.DM_DocumentCount;
             I := 0;
             While I <= N - 1 Do
             Begin
@@ -1679,19 +1686,22 @@ End;
 Function SettingsFilePath(Dummy : Integer) : String;
 Var Dir, DocPath : String;
     OK : Boolean;
-    Proj : Variant;
+    Proj : IProject;
 Begin
     Result := '';
     DocPath := gDoc.DocumentName;
     Dir := DirOfPath(DocPath);
     OK := False;
     Try
-        { GetWorkspace.DM_FocusedProject - рабочий шаблон SchParameters.pas
-          (Altium-Designer-addons); доступ через Variant, чтобы ошибка была
-          времени выполнения и перехватывалась, а не ломала компиляцию }
+        { Прогон 10: типизированный IProject (registered в DScript).
+          Variant-доступ к DM-членам неработоспособен: интерфейсы не dual,
+          движок отвечает "Undeclared identifier" даже под Try/Except. }
         Proj := GetWorkspace.DM_FocusedProject;
-        Dir := DirOfPath(Proj.DM_ProjectFullPath);
-        OK := True;
+        If Proj <> Nil Then
+        Begin
+            Dir := DirOfPath(Proj.DM_ProjectFullPath);
+            OK := True;
+        End;
     Except
         OK := False;
     End;
