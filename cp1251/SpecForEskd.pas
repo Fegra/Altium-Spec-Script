@@ -24,6 +24,14 @@
 {  DM_DocumentCount": DM-интерфейсы не dual, Variant-доступ невозможен;        }
 {  сбор с проекта и файл настроек переведены на типизированные IProject и      }
 {  IDocument (registered-типы DScript).                                       }
+{  Ревизия 3.7б (2026-12-24): прогон 11 - в scriptable IProject нет            }
+{  DM_DocumentCount/DM_Documents; перечисление листов проекта через            }
+{  DM_LogicalDocumentCount и DM_LogicalDocuments(Index) : IDocument           }
+{  (документы: DM_DocumentKind = 'SCH', DM_FullPath).                        }
+{  Ревизия 3.7а (2026-12-24): прогон 10 - фикс ошибки "Undeclared identifier:  }
+{  DM_DocumentCount": DM-интерфейсы не dual, Variant-доступ невозможен;        }
+{  сбор с проекта и файл настроек переведены на типизированные IProject и      }
+{  IDocument (registered-типы DScript).                                       }
 {  Ревизия 3.6 (2026-12-23): прогон 8.                                        }
 {   Распределение строк по правилам владельца: 1) влезает над штампом целиком  }
 {   - один блок над штампом; 2) иначе над штампом - продолжение В ПОЛНУЮ       }
@@ -1072,10 +1080,13 @@ End;
 { Сбор компонентов: текущий лист либо ВСЕ листы схемы проекта (прогон 9,
   флажок "Читать обозначения с проекта"). Закрытые листы открываются
   программно (Client.OpenDocument). Нет проекта или ошибка чтения - только
-  текущий лист. Прогон 10: DM-интерфейсы НЕ dual - Variant-позднее
-  связывание падает даже под Try/Except ("Undeclared identifier:
-  DM_DocumentCount"). Работают ТОЛЬКО типизированные IProject/IDocument -
-  они registered в DScript (шаблон из документации Altium). }
+  текущий лист. Прогон 10-11: DelphiScript разрешает члены НА ЭТАПЕ
+  КОМПИЛЯЦИИ, и в scriptable IProject НЕТ DM_DocumentCount/DM_Documents -
+  оба варианта давали "Undeclared identifier: DM_DocumentCount". Правильные
+  члены (сверено по полному списку scriptable API): DM_LogicalDocumentCount
+  и DM_LogicalDocuments(Index : Integer) : IDocument - исходные листы
+  проекта по одному разу; IDocument.DM_DocumentKind ('SCH') и DM_FullPath
+  существуют. Физические экземпляры (с каналами) - DM_PhysicalDocumentCount. }
 Procedure CollectElements(Dummy : Integer);
 Var Proj  : IProject;
     Doc2  : IDocument;
@@ -1093,11 +1104,11 @@ Begin
         Try
             Proj := GetWorkspace.DM_FocusedProject;
             If Proj = Nil Then N := -1        { нет проекта: цикл не выполняется }
-            Else N := Proj.DM_DocumentCount;
+            Else N := Proj.DM_LogicalDocumentCount;
             I := 0;
             While I <= N - 1 Do
             Begin
-                Doc2 := Proj.DM_Documents(I);
+                Doc2 := Proj.DM_LogicalDocuments(I);
                 Kind := Doc2.DM_DocumentKind;
                 If Kind = 'SCH' Then
                 Begin

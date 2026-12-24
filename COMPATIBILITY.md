@@ -689,3 +689,40 @@ IClient, TStringList (через CreateObject). НЕ dual и недоступн�
 
 **Статус:** исполнено; ожидает прогона 11: повторить запуск в Altium -
 сбор с проекта, сохранение настроек, остальные доработки прогона 9.
+
+### Прогон 11 (2026-12-24): rev.3.7б - найдена настоящая причина ошибки
+
+Скриншот показал: файл v3.7а (с IProject) был загружен, и ошибка
+"Undeclared identifier: DM_DocumentCount" осталась. Значит DelphiScript
+разрешает члены НА ЭТАПЕ КОМПИЛЯЦИИ, и в scriptable IProject этой версии
+Altium просто НЕТ члена DM_DocumentCount.
+
+Ground truth получен из полного списка scriptable API
+(references/api/Other_Interfaces.md, 278 членов IProject, 183 члена
+IDocument): у IProject перечисление документов - через
+  DM_LogicalDocumentCount : Integer
+  DM_LogicalDocuments(Index : Integer) : IDocument   { исходные листы }
+  DM_PhysicalDocumentCount / DM_PhysicalDocuments    { экземпляры с каналами }
+  DM_GeneratedDocumentCount / DM_GeneratedDocuments  { сгенерированные }
+  DM_ProjectFullPath / DM_ProjectFileName : WideString
+а у IDocument - DM_DocumentKind : WideString ('SCH'), DM_FullPath,
+DM_FileName, DM_OwnerDocumentFullPath. Variant-vs-typed тут ни при чём:
+члена DM_DocumentCount нет ни в каком виде.
+
+Выбран LOGICAL вариант - по одному разу на каждый лист-источник (physical
+повторял бы листы из повторных каналов repeat(), дубли отсекались бы
+IndexOf, но лишние проходы). CollectElements: N := Proj.DM_LogicalDocumentCount;
+Doc2 := Proj.DM_LogicalDocuments(I). Остальное без изменений (Kind = 'SCH',
+GetSchDocumentByPath, Client.OpenDocument для закрытых листов, откат к
+текущему листу при Proj = Nil).
+
+**Урок по интеграции (окончательный, замена прежних):** 1) DelphiScript
+разрешает члены на этапе компиляции - несуществующий член НЕ ловится
+Try/Except, нужен правильный член. 2) Перечисление документов проекта:
+IProject.DM_LogicalDocumentCount/DM_LogicalDocuments - НЕ DM_DocumentCount.
+3) Внутренняя документация Altium (DM_DocumentCount) описывает не-scriptable
+API; сверять члены только со scriptable-списками. 4) DM-слой фрагментарен
+по версиям AD (eevblog: "DM is design manager, legacy from 15.xx").
+
+**Статус:** исполнено; ожидает прогона 12: компиляция и запуск в Altium -
+сбор с проекта, настройки, доработки прогона 9.
