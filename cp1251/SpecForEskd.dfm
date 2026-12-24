@@ -2,7 +2,7 @@ object SpecDialog: TSpecDialog
   Left = 200
   Top = 100
   Caption = 'Перечень элементов (ЕСКД) - список и настройки'
-  ClientHeight = 562
+  ClientHeight = 604
   ClientWidth = 804
   Color = clBtnFace
   Font.Charset = DEFAULT_CHARSET
@@ -113,7 +113,7 @@ object SpecDialog: TSpecDialog
     Left = 564
     Top = 204
     Width = 232
-    Height = 96
+    Height = 120
     Caption = ' Выбранная строка (слева) '
     TabOrder = 3
     object ChkRowMerge: TCheckBox
@@ -143,12 +143,21 @@ object SpecDialog: TSpecDialog
       TabOrder = 2
       OnClick = ChkRowGapClick
     end
+    object ChkRowName: TCheckBox
+      Left = 12
+      Top = 92
+      Width = 208
+      Height = 17
+      Caption = 'Добавить название по обозначению'
+      TabOrder = 3
+      OnClick = ChkRowNameClick
+    end
   end
   object GrpCont: TGroupBox
     Left = 564
-    Top = 308
+    Top = 332
     Width = 232
-    Height = 110
+    Height = 142
     Caption = ' Продолжение и формула '
     TabOrder = 4
     object LblFirst: TLabel
@@ -181,10 +190,43 @@ object SpecDialog: TSpecDialog
       TabOrder = 1
       Text = ''
     end
+    object BtnRefresh: TButton
+      Left = 12
+      Top = 100
+      Width = 208
+      Height = 26
+      Caption = 'Перегрузить'
+      TabOrder = 2
+      OnClick = BtnRefreshClick
+    end
+  end
+  object ChkWholeProject: TCheckBox
+    Left = 564
+    Top = 482
+    Width = 208
+    Height = 17
+    Caption = 'Читать обозначения с проекта'
+    TabOrder = 7
+  end
+  object ChkSecondSheet: TCheckBox
+    Left = 564
+    Top = 500
+    Width = 208
+    Height = 17
+    Caption = 'Разместить на втором листе'
+    TabOrder = 8
+  end
+  object ChkGroups: TCheckBox
+    Left = 564
+    Top = 518
+    Width = 208
+    Height = 17
+    Caption = 'Добавить наименования групп'
+    TabOrder = 9
   end
   object BtnOk: TButton
     Left = 564
-    Top = 524
+    Top = 548
     Width = 112
     Height = 30
     Caption = 'Построить'
@@ -193,7 +235,7 @@ object SpecDialog: TSpecDialog
   end
   object BtnCancel: TButton
     Left = 684
-    Top = 524
+    Top = 548
     Width = 112
     Height = 30
     Caption = 'Отмена'

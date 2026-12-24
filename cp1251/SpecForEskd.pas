@@ -7,6 +7,19 @@
 {                                                                              }
 {  Проверялось на Altium Designer 21.8.1. Язык - DelphiScript (.pas).          }
 {                                                                              }
+{  Ревизия 3.7 (2026-12-24): прогон 9 - пять доработок по картинке владельца.  }
+{   1) Флажок строки "Добавить название по обозначению": к наименованию        }
+{      приписывается слово типа (R1 -> Резистор, C1 -> Конденсатор,            }
+{      D1/DA1/DD1 -> Микросхема, VD1 -> Диод, VT1 -> Транзистор, ...);         }
+{   2) Кнопка "Перегрузить": пересбор списка по формуле наименований           }
+{      с реакцией на все флажки окна;                                         }
+{   3) Флажок "Читать обозначения с проекта": сбор со всех листов схемы        }
+{      проекта (по умолчанию включён; дубли обозначений схлопываются);        }
+{   4) Флажок "Разместить на втором листе": низкий штамп формы 2а (15 мм);    }
+{   5) Флажок "Добавить наименования групп": перед каждой группой однотипных   }
+{      обозначений выводятся пустая строка и строка названия группы            }
+{      ("Резисторы", "Конденсаторы", ...); названия групп редактируются в      }
+{      окне и сохраняются в ini (искусственные группы).                       }
 {  Ревизия 3.6 (2026-12-23): прогон 8.                                        }
 {   Распределение строк по правилам владельца: 1) влезает над штампом целиком  }
 {   - один блок над штампом; 2) иначе над штампом - продолжение В ПОЛНУЮ       }
@@ -104,6 +117,7 @@ Const
                               { зазор 2 мм больше допуска поиска линий (1 мм), чтобы    }
                               { при удалении не задеть верхнюю линию самого штампа      }
     Y_BOTTOM_OLD_MM = 72;     { низ блока над штампом в ПРЕЖНИХ версиях (для удаления) }
+    SECOND_SHEET_STAMP_MM = 15; { высота штампа ВТОРОГО листа - форма 2а по ГОСТ 2.104 }
 
     TEXT_INDENT_MM  = 1.5;    { отступ текста "Наименование" от левой границы графы }
 
@@ -176,6 +190,9 @@ Var
     gUsePreview  : Boolean;       { сводка размещения перед отрисовкой }
     gDoMerge     : Boolean;       { объединять последовательные обозначения }
     gSaveSettings : Boolean;      { сохранять настройки для этой схемы }
+    gWholeProject : Boolean;      { читать обозначения со всех листов проекта }
+    gSecondSheet  : Boolean;      { размещение на втором листе - низкий штамп 15 мм }
+    gAddGroups    : Boolean;      { добавлять строки названий групп в таблицу }
     gSettingsFile : String;       { полный путь файла настроек }
     gEditedD     : TStringList;   { отредактированные обозначения }
     gEditedN     : TStringList;   { отредактированные наименования }
@@ -199,11 +216,15 @@ Var
     gViewKey     : TStringList;   { ключ строки для настроек (= обозначение) }
     gViewGrp     : TStringList;   { IntToStr(номер группы) или '-1' }
     gViewRaw     : TStringList;   { IntToStr(индекс первой исходной записи) }
+    gViewType    : TStringList;   { тип обозначения строки просмотра ('R', 'C', ...) }
+    gViewFirst   : TStringList;   { '1' - строка названия группы (перед ней пустая строка) }
     gOutSrc      : TStringList;   { поток вывода: индексы строк просмотра или '-' (пустая строка) }
 
     { --- настройки схемы: пропуски позиций и пустые строки (ключи-обозначения) --- }
     gSkipD       : TStringList;
     gGapD        : TStringList;
+    gPrefixD     : TStringList;   { строки с флажком "название по обозначению" }
+    gGroupNames  : TStringList;   { переименованные группы: 'R=Стабилизаторы' }
 
     { --- координатные списки для безопасного удаления прежней таблицы --- }
     gBlockX      : TStringList;   { левые края блоков (левая упаковка) }
@@ -339,6 +360,74 @@ Begin
     gBuiltin.Add('DeleteSuccess=' + Chr(1059) + Chr(1076) + Chr(1072) + Chr(1083) + Chr(1077) + Chr(1085) + Chr(1086) + ' ' + Chr(1086) + Chr(1073) + Chr(1098) + Chr(1077) + Chr(1082) + Chr(1090) + Chr(1086) + Chr(1074) + ' ' + Chr(1090) + Chr(1072) + Chr(1073) + Chr(1083) + Chr(1080) + Chr(1094) + Chr(1099) + ': %0. ' + Chr(1044) + Chr(1086) + Chr(1082) + Chr(1091) + Chr(1084) + Chr(1077) + Chr(1085) + Chr(1090) + ' ' + Chr(1089) + Chr(1086) + Chr(1093) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1105) + Chr(1085) + '.');
     gBuiltin.Add('DeleteNotFound=' + Chr(1056) + Chr(1072) + Chr(1085) + Chr(1077) + Chr(1077) + ' ' + Chr(1087) + Chr(1086) + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1077) + Chr(1085) + Chr(1085) + Chr(1072) + Chr(1103) + ' ' + Chr(1090) + Chr(1072) + Chr(1073) + Chr(1083) + Chr(1080) + Chr(1094) + Chr(1072) + ' ' + Chr(1085) + Chr(1077) + ' ' + Chr(1085) + Chr(1072) + Chr(1081) + Chr(1076) + Chr(1077) + Chr(1085) + Chr(1072) + ' (' + Chr(1074) + Chr(1086) + Chr(1079) + Chr(1084) + Chr(1086) + Chr(1078) + Chr(1085) + Chr(1086) + ', ' + Chr(1086) + Chr(1085) + Chr(1072) + ' ' + Chr(1073) + Chr(1099) + Chr(1083) + Chr(1072) + ' ' + Chr(1087) + Chr(1077) + Chr(1088) + Chr(1077) + Chr(1084) + Chr(1077) + Chr(1097) + Chr(1077) + Chr(1085) + Chr(1072) + ' ' + Chr(1074) + Chr(1088) + Chr(1091) + Chr(1095) + Chr(1085) + Chr(1091) + Chr(1102) + ').');
     gBuiltin.Add('SaveSettingsError=' + Chr(1053) + Chr(1077) + ' ' + Chr(1091) + Chr(1076) + Chr(1072) + Chr(1083) + Chr(1086) + Chr(1089) + Chr(1100) + ' ' + Chr(1089) + Chr(1086) + Chr(1093) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1080) + Chr(1090) + Chr(1100) + ' ' + Chr(1092) + Chr(1072) + Chr(1081) + Chr(1083) + ' ' + Chr(1085) + Chr(1072) + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1077) + Chr(1082) + ': %0');
+    gBuiltin.Add('BtnRefresh=' + Chr(1055) + Chr(1077) + Chr(1088) + Chr(1077) + Chr(1075) + Chr(1088) + Chr(1091) + Chr(1079) + Chr(1080) + Chr(1090) + Chr(1100));
+    gBuiltin.Add('WholeProjCheckbox=' + Chr(1063) + Chr(1080) + Chr(1090) + Chr(1072) + Chr(1090) + Chr(1100) + ' ' + Chr(1086) + Chr(1073) + Chr(1086) + Chr(1079) + Chr(1085) + Chr(1072) + Chr(1095) + Chr(1077) + Chr(1085) + Chr(1080) + Chr(1103) + ' ' + Chr(1089) + ' ' + Chr(1087) + Chr(1088) + Chr(1086) + Chr(1077) + Chr(1082) + Chr(1090) + Chr(1072));
+    gBuiltin.Add('SecondSheetCheckbox=' + Chr(1056) + Chr(1072) + Chr(1079) + Chr(1084) + Chr(1077) + Chr(1089) + Chr(1090) + Chr(1080) + Chr(1090) + Chr(1100) + ' ' + Chr(1085) + Chr(1072) + ' ' + Chr(1074) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1086) + Chr(1084) + ' ' + Chr(1083) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1077));
+    gBuiltin.Add('GroupsCheckbox=' + Chr(1044) + Chr(1086) + Chr(1073) + Chr(1072) + Chr(1074) + Chr(1080) + Chr(1090) + Chr(1100) + ' ' + Chr(1085) + Chr(1072) + Chr(1080) + Chr(1084) + Chr(1077) + Chr(1085) + Chr(1086) + Chr(1074) + Chr(1072) + Chr(1085) + Chr(1080) + Chr(1103) + ' ' + Chr(1075) + Chr(1088) + Chr(1091) + Chr(1087) + Chr(1087));
+    gBuiltin.Add('RowPrefixLabel=' + Chr(1044) + Chr(1086) + Chr(1073) + Chr(1072) + Chr(1074) + Chr(1080) + Chr(1090) + Chr(1100) + ' ' + Chr(1085) + Chr(1072) + Chr(1079) + Chr(1074) + Chr(1072) + Chr(1085) + Chr(1080) + Chr(1077) + ' ' + Chr(1087) + Chr(1086) + ' ' + Chr(1086) + Chr(1073) + Chr(1086) + Chr(1079) + Chr(1085) + Chr(1072) + Chr(1095) + Chr(1077) + Chr(1085) + Chr(1080) + Chr(1102));
+    gBuiltin.Add('TypeOther=' + Chr(1055) + Chr(1088) + Chr(1086) + Chr(1095) + Chr(1080) + Chr(1077));
+    gBuiltin.Add('TypeS.R=' + Chr(1056) + Chr(1077) + Chr(1079) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.RN=' + Chr(1056) + Chr(1077) + Chr(1079) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.C=' + Chr(1050) + Chr(1086) + Chr(1085) + Chr(1076) + Chr(1077) + Chr(1085) + Chr(1089) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.D=' + Chr(1052) + Chr(1080) + Chr(1082) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1072));
+    gBuiltin.Add('TypeS.DA=' + Chr(1052) + Chr(1080) + Chr(1082) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1072));
+    gBuiltin.Add('TypeS.DD=' + Chr(1052) + Chr(1080) + Chr(1082) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1072));
+    gBuiltin.Add('TypeS.VD=' + Chr(1044) + Chr(1080) + Chr(1086) + Chr(1076));
+    gBuiltin.Add('TypeS.VL=' + Chr(1057) + Chr(1074) + Chr(1077) + Chr(1090) + Chr(1086) + Chr(1076) + Chr(1080) + Chr(1086) + Chr(1076));
+    gBuiltin.Add('TypeS.VT=' + Chr(1058) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1079) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.HL=' + Chr(1048) + Chr(1085) + Chr(1076) + Chr(1080) + Chr(1082) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.L=' + Chr(1044) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1089) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.K=' + Chr(1056) + Chr(1077) + Chr(1083) + Chr(1077));
+    gBuiltin.Add('TypeS.KL=' + Chr(1056) + Chr(1077) + Chr(1083) + Chr(1077));
+    gBuiltin.Add('TypeS.KV=' + Chr(1056) + Chr(1077) + Chr(1083) + Chr(1077));
+    gBuiltin.Add('TypeS.KM=' + Chr(1050) + Chr(1086) + Chr(1085) + Chr(1090) + Chr(1072) + Chr(1082) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.X=' + Chr(1057) + Chr(1086) + Chr(1077) + Chr(1076) + Chr(1080) + Chr(1085) + Chr(1080) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.XP=' + Chr(1042) + Chr(1080) + Chr(1083) + Chr(1082) + Chr(1072));
+    gBuiltin.Add('TypeS.XS=' + Chr(1043) + Chr(1085) + Chr(1077) + Chr(1079) + Chr(1076) + Chr(1086));
+    gBuiltin.Add('TypeS.FU=' + Chr(1055) + Chr(1088) + Chr(1077) + Chr(1076) + Chr(1086) + Chr(1093) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1080) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.S=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.SA=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.SB=' + Chr(1050) + Chr(1085) + Chr(1086) + Chr(1087) + Chr(1082) + Chr(1072));
+    gBuiltin.Add('TypeS.SQ=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.QF=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.Q=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeS.T=' + Chr(1058) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1089) + Chr(1092) + Chr(1086) + Chr(1088) + Chr(1084) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.TV=' + Chr(1058) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1089) + Chr(1092) + Chr(1086) + Chr(1088) + Chr(1084) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.U=' + Chr(1059) + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1081) + Chr(1089) + Chr(1090) + Chr(1074) + Chr(1086));
+    gBuiltin.Add('TypeS.G=' + Chr(1043) + Chr(1077) + Chr(1085) + Chr(1077) + Chr(1088) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088));
+    gBuiltin.Add('TypeS.ZL=' + Chr(1060) + Chr(1080) + Chr(1083) + Chr(1100) + Chr(1090) + Chr(1088));
+    gBuiltin.Add('TypeS.P=' + Chr(1048) + Chr(1079) + Chr(1084) + Chr(1077) + Chr(1088) + Chr(1080) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1100));
+    gBuiltin.Add('TypeG.R=' + Chr(1056) + Chr(1077) + Chr(1079) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.RN=' + Chr(1056) + Chr(1077) + Chr(1079) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.C=' + Chr(1050) + Chr(1086) + Chr(1085) + Chr(1076) + Chr(1077) + Chr(1085) + Chr(1089) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.D=' + Chr(1052) + Chr(1080) + Chr(1082) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1099));
+    gBuiltin.Add('TypeG.DA=' + Chr(1052) + Chr(1080) + Chr(1082) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1099));
+    gBuiltin.Add('TypeG.DD=' + Chr(1052) + Chr(1080) + Chr(1082) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1093) + Chr(1077) + Chr(1084) + Chr(1099));
+    gBuiltin.Add('TypeG.VD=' + Chr(1044) + Chr(1080) + Chr(1086) + Chr(1076) + Chr(1099));
+    gBuiltin.Add('TypeG.VL=' + Chr(1057) + Chr(1074) + Chr(1077) + Chr(1090) + Chr(1086) + Chr(1076) + Chr(1080) + Chr(1086) + Chr(1076) + Chr(1099));
+    gBuiltin.Add('TypeG.VT=' + Chr(1058) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1079) + Chr(1080) + Chr(1089) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.HL=' + Chr(1048) + Chr(1085) + Chr(1076) + Chr(1080) + Chr(1082) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.L=' + Chr(1044) + Chr(1088) + Chr(1086) + Chr(1089) + Chr(1089) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.K=' + Chr(1056) + Chr(1077) + Chr(1083) + Chr(1077));
+    gBuiltin.Add('TypeG.KL=' + Chr(1056) + Chr(1077) + Chr(1083) + Chr(1077));
+    gBuiltin.Add('TypeG.KV=' + Chr(1056) + Chr(1077) + Chr(1083) + Chr(1077));
+    gBuiltin.Add('TypeG.KM=' + Chr(1050) + Chr(1086) + Chr(1085) + Chr(1090) + Chr(1072) + Chr(1082) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.X=' + Chr(1057) + Chr(1086) + Chr(1077) + Chr(1076) + Chr(1080) + Chr(1085) + Chr(1080) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.XP=' + Chr(1042) + Chr(1080) + Chr(1083) + Chr(1082) + Chr(1080));
+    gBuiltin.Add('TypeG.XS=' + Chr(1043) + Chr(1085) + Chr(1105) + Chr(1079) + Chr(1076) + Chr(1072));
+    gBuiltin.Add('TypeG.FU=' + Chr(1055) + Chr(1088) + Chr(1077) + Chr(1076) + Chr(1086) + Chr(1093) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1080) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.S=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.SA=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.SB=' + Chr(1050) + Chr(1085) + Chr(1086) + Chr(1087) + Chr(1082) + Chr(1080));
+    gBuiltin.Add('TypeG.SQ=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.QF=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.Q=' + Chr(1042) + Chr(1099) + Chr(1082) + Chr(1083) + Chr(1102) + Chr(1095) + Chr(1072) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
+    gBuiltin.Add('TypeG.T=' + Chr(1058) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1089) + Chr(1092) + Chr(1086) + Chr(1088) + Chr(1084) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.TV=' + Chr(1058) + Chr(1088) + Chr(1072) + Chr(1085) + Chr(1089) + Chr(1092) + Chr(1086) + Chr(1088) + Chr(1084) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.U=' + Chr(1059) + Chr(1089) + Chr(1090) + Chr(1088) + Chr(1086) + Chr(1081) + Chr(1089) + Chr(1090) + Chr(1074) + Chr(1072));
+    gBuiltin.Add('TypeG.G=' + Chr(1043) + Chr(1077) + Chr(1085) + Chr(1077) + Chr(1088) + Chr(1072) + Chr(1090) + Chr(1086) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.ZL=' + Chr(1060) + Chr(1080) + Chr(1083) + Chr(1100) + Chr(1090) + Chr(1088) + Chr(1099));
+    gBuiltin.Add('TypeG.P=' + Chr(1048) + Chr(1079) + Chr(1084) + Chr(1077) + Chr(1088) + Chr(1080) + Chr(1090) + Chr(1077) + Chr(1083) + Chr(1080));
 End;
 
 { Запасной вариант: если Chr() для кодов больше 255 не работает в этой
@@ -402,6 +491,74 @@ Begin
     gBuiltin.Add('DeleteSuccess=' + #1059#1076#1072#1083#1077#1085#1086 + ' ' + #1086#1073#1098#1077#1082#1090#1086#1074 + ' ' + #1090#1072#1073#1083#1080#1094#1099 + ': %0. ' + #1044#1086#1082#1091#1084#1077#1085#1090 + ' ' + #1089#1086#1093#1088#1072#1085#1105#1085 + '.');
     gBuiltin.Add('DeleteNotFound=' + #1056#1072#1085#1077#1077 + ' ' + #1087#1086#1089#1090#1088#1086#1077#1085#1085#1072#1103 + ' ' + #1090#1072#1073#1083#1080#1094#1072 + ' ' + #1085#1077 + ' ' + #1085#1072#1081#1076#1077#1085#1072 + ' (' + #1074#1086#1079#1084#1086#1078#1085#1086 + ', ' + #1086#1085#1072 + ' ' + #1073#1099#1083#1072 + ' ' + #1087#1077#1088#1077#1084#1077#1097#1077#1085#1072 + ' ' + #1074#1088#1091#1095#1085#1091#1102 + ').');
     gBuiltin.Add('SaveSettingsError=' + #1053#1077 + ' ' + #1091#1076#1072#1083#1086#1089#1100 + ' ' + #1089#1086#1093#1088#1072#1085#1080#1090#1100 + ' ' + #1092#1072#1081#1083 + ' ' + #1085#1072#1089#1090#1088#1086#1077#1082 + ': %0');
+    gBuiltin.Add('BtnRefresh=' + #1055#1077#1088#1077#1075#1088#1091#1079#1080#1090#1100);
+    gBuiltin.Add('WholeProjCheckbox=' + #1063#1080#1090#1072#1090#1100 + ' ' + #1086#1073#1086#1079#1085#1072#1095#1077#1085#1080#1103 + ' ' + #1089 + ' ' + #1087#1088#1086#1077#1082#1090#1072);
+    gBuiltin.Add('SecondSheetCheckbox=' + #1056#1072#1079#1084#1077#1089#1090#1080#1090#1100 + ' ' + #1085#1072 + ' ' + #1074#1090#1086#1088#1086#1084 + ' ' + #1083#1080#1089#1090#1077);
+    gBuiltin.Add('GroupsCheckbox=' + #1044#1086#1073#1072#1074#1080#1090#1100 + ' ' + #1085#1072#1080#1084#1077#1085#1086#1074#1072#1085#1080#1103 + ' ' + #1075#1088#1091#1087#1087);
+    gBuiltin.Add('RowPrefixLabel=' + #1044#1086#1073#1072#1074#1080#1090#1100 + ' ' + #1085#1072#1079#1074#1072#1085#1080#1077 + ' ' + #1087#1086 + ' ' + #1086#1073#1086#1079#1085#1072#1095#1077#1085#1080#1102);
+    gBuiltin.Add('TypeOther=' + #1055#1088#1086#1095#1080#1077);
+    gBuiltin.Add('TypeS.R=' + #1056#1077#1079#1080#1089#1090#1086#1088);
+    gBuiltin.Add('TypeS.RN=' + #1056#1077#1079#1080#1089#1090#1086#1088);
+    gBuiltin.Add('TypeS.C=' + #1050#1086#1085#1076#1077#1085#1089#1072#1090#1086#1088);
+    gBuiltin.Add('TypeS.D=' + #1052#1080#1082#1088#1086#1089#1093#1077#1084#1072);
+    gBuiltin.Add('TypeS.DA=' + #1052#1080#1082#1088#1086#1089#1093#1077#1084#1072);
+    gBuiltin.Add('TypeS.DD=' + #1052#1080#1082#1088#1086#1089#1093#1077#1084#1072);
+    gBuiltin.Add('TypeS.VD=' + #1044#1080#1086#1076);
+    gBuiltin.Add('TypeS.VL=' + #1057#1074#1077#1090#1086#1076#1080#1086#1076);
+    gBuiltin.Add('TypeS.VT=' + #1058#1088#1072#1085#1079#1080#1089#1090#1086#1088);
+    gBuiltin.Add('TypeS.HL=' + #1048#1085#1076#1080#1082#1072#1090#1086#1088);
+    gBuiltin.Add('TypeS.L=' + #1044#1088#1086#1089#1089#1077#1083#1100);
+    gBuiltin.Add('TypeS.K=' + #1056#1077#1083#1077);
+    gBuiltin.Add('TypeS.KL=' + #1056#1077#1083#1077);
+    gBuiltin.Add('TypeS.KV=' + #1056#1077#1083#1077);
+    gBuiltin.Add('TypeS.KM=' + #1050#1086#1085#1090#1072#1082#1090#1086#1088);
+    gBuiltin.Add('TypeS.X=' + #1057#1086#1077#1076#1080#1085#1080#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.XP=' + #1042#1080#1083#1082#1072);
+    gBuiltin.Add('TypeS.XS=' + #1043#1085#1077#1079#1076#1086);
+    gBuiltin.Add('TypeS.FU=' + #1055#1088#1077#1076#1086#1093#1088#1072#1085#1080#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.S=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.SA=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.SB=' + #1050#1085#1086#1087#1082#1072);
+    gBuiltin.Add('TypeS.SQ=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.QF=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.Q=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1100);
+    gBuiltin.Add('TypeS.T=' + #1058#1088#1072#1085#1089#1092#1086#1088#1084#1072#1090#1086#1088);
+    gBuiltin.Add('TypeS.TV=' + #1058#1088#1072#1085#1089#1092#1086#1088#1084#1072#1090#1086#1088);
+    gBuiltin.Add('TypeS.U=' + #1059#1089#1090#1088#1086#1081#1089#1090#1074#1086);
+    gBuiltin.Add('TypeS.G=' + #1043#1077#1085#1077#1088#1072#1090#1086#1088);
+    gBuiltin.Add('TypeS.ZL=' + #1060#1080#1083#1100#1090#1088);
+    gBuiltin.Add('TypeS.P=' + #1048#1079#1084#1077#1088#1080#1090#1077#1083#1100);
+    gBuiltin.Add('TypeG.R=' + #1056#1077#1079#1080#1089#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.RN=' + #1056#1077#1079#1080#1089#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.C=' + #1050#1086#1085#1076#1077#1085#1089#1072#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.D=' + #1052#1080#1082#1088#1086#1089#1093#1077#1084#1099);
+    gBuiltin.Add('TypeG.DA=' + #1052#1080#1082#1088#1086#1089#1093#1077#1084#1099);
+    gBuiltin.Add('TypeG.DD=' + #1052#1080#1082#1088#1086#1089#1093#1077#1084#1099);
+    gBuiltin.Add('TypeG.VD=' + #1044#1080#1086#1076#1099);
+    gBuiltin.Add('TypeG.VL=' + #1057#1074#1077#1090#1086#1076#1080#1086#1076#1099);
+    gBuiltin.Add('TypeG.VT=' + #1058#1088#1072#1085#1079#1080#1089#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.HL=' + #1048#1085#1076#1080#1082#1072#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.L=' + #1044#1088#1086#1089#1089#1077#1083#1080);
+    gBuiltin.Add('TypeG.K=' + #1056#1077#1083#1077);
+    gBuiltin.Add('TypeG.KL=' + #1056#1077#1083#1077);
+    gBuiltin.Add('TypeG.KV=' + #1056#1077#1083#1077);
+    gBuiltin.Add('TypeG.KM=' + #1050#1086#1085#1090#1072#1082#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.X=' + #1057#1086#1077#1076#1080#1085#1080#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.XP=' + #1042#1080#1083#1082#1080);
+    gBuiltin.Add('TypeG.XS=' + #1043#1085#1105#1079#1076#1072);
+    gBuiltin.Add('TypeG.FU=' + #1055#1088#1077#1076#1086#1093#1088#1072#1085#1080#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.S=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.SA=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.SB=' + #1050#1085#1086#1087#1082#1080);
+    gBuiltin.Add('TypeG.SQ=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.QF=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.Q=' + #1042#1099#1082#1083#1102#1095#1072#1090#1077#1083#1080);
+    gBuiltin.Add('TypeG.T=' + #1058#1088#1072#1085#1089#1092#1086#1088#1084#1072#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.TV=' + #1058#1088#1072#1085#1089#1092#1086#1088#1084#1072#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.U=' + #1059#1089#1090#1088#1086#1081#1089#1090#1074#1072);
+    gBuiltin.Add('TypeG.G=' + #1043#1077#1085#1077#1088#1072#1090#1086#1088#1099);
+    gBuiltin.Add('TypeG.ZL=' + #1060#1080#1083#1100#1090#1088#1099);
+    gBuiltin.Add('TypeG.P=' + #1048#1079#1084#1077#1088#1080#1090#1077#1083#1080);
 End;
 
 { Выбор варианта встроенной таблицы: проба Chr(1055) = кириллическая П. }
@@ -620,6 +777,77 @@ Begin
 End;
 
 {------------------------------------------------------------------------------}
+{ Типы обозначений (прогон 9)                                                   }
+{------------------------------------------------------------------------------}
+
+{ Ключ типа обозначения: буквенная часть в верхнем регистре (R1 -> 'R',
+  DA1 -> 'DA'). Совпадение с таблицей типов - точное, без фолбэка. }
+Function DesignatorType(Des : String) : String;
+Var Pfx : String;
+    N : Integer;
+Begin
+    ParseDesignator(Des, Pfx, N);
+    Result := UpperCase(Pfx);
+End;
+
+{ Слово типа для наименования ('Резистор'); '' - тип неизвестен }
+Function TypeSingular(T : String) : String;
+Var S : String;
+Begin
+    Result := '';
+    If T = '' Then Exit;
+    S := GetLang('TypeS.' + T);
+    If S <> 'TypeS.' + T Then Result := S;
+End;
+
+{ Заголовок группы: переименование пользователя, иначе слово типа
+  ('Резисторы'), иначе 'Прочие' }
+Function TypeGroupTitle(T : String) : String;
+Var S : String;
+Begin
+    Result := GetLang('TypeOther');
+    If T = '' Then Exit;
+    S := '';
+    If Assigned(gGroupNames) Then S := Trim(gGroupNames.Values[T]);
+    If S <> '' Then Result := S
+    Else
+    Begin
+        S := GetLang('TypeG.' + T);
+        If (S <> '') And (S <> 'TypeG.' + T) Then Result := S;
+    End;
+End;
+
+{ Приписать слово типа к началу наименования; если наименование уже
+  начинается с этого слова - не дублировать ('Резистор Р1-18' остаётся) }
+Function ApplyTypePrefix(S, T : String) : String;
+Var W : String;
+Begin
+    Result := S;
+    W := TypeSingular(T);
+    If W = '' Then Exit;
+    If UpperCase(Copy(S, 1, Length(W))) = UpperCase(W) Then Exit;
+    Result := W + ' ' + S;
+End;
+
+{ Запись 'Ключ=Значение' в список: замена существующего или добавление }
+Procedure SetStrListValue(L : TStringList; Key, Val : String);
+Var I, P : Integer;
+Begin
+    I := 0;
+    While I <= L.Count - 1 Do
+    Begin
+        P := Pos('=', L.Strings[I]);
+        If (P > 1) And (Copy(L.Strings[I], 1, P - 1) = Key) Then
+        Begin
+            L.Strings[I] := Key + '=' + Val;
+            Exit;
+        End;
+        Inc(I);
+    End;
+    L.Add(Key + '=' + Val);
+End;
+
+{------------------------------------------------------------------------------}
 { Параметры компонентов                                                        }
 {------------------------------------------------------------------------------}
 
@@ -768,19 +996,16 @@ Begin
     gWAllRem := MM2Coord(FALLBACK_W_MM) - gX0Rem;   { уточняется в ComputeLayout }
 End;
 
-{ Сбор компонентов листа: чтение SpecForEskd / Value / Footprint, запись обратно }
-Procedure CollectElements(Dummy : Integer);
+{ Сбор компонентов ОДНОГО листа: чтение SpecForEskd / Value / Footprint.
+  Параметры записываются обратно ТОЛЬКО в текущий лист (IsMain) - чужие
+  листы проекта читаются без изменений. }
+Procedure CollectFromDoc(D : ISch_Document; IsMain : Boolean);
 Var Iter     : ISch_Iterator;
     Comp     : ISch_Component;
     Des, Spec, Val, Fp, NameStr : String;
 Begin
-    { Списки создаём заново при каждом запуске. В DelphiScript скриптовые
-      классы создаются ТОЛЬКО через CreateObject: TStringList.Create даёт
-      объект, чьи методы движок не находит ("Undeclared identifier: Clear"). }
-    gDesignators := CreateObject(TStringList);
-    gNames       := CreateObject(TStringList);
-
-    Iter := gDoc.SchIterator_Create;
+    If D = Nil Then Exit;
+    Iter := D.SchIterator_Create;
     If Iter = Nil Then Exit;
     Iter.AddFilter_ObjectSet(MkSet(eSchComponent));
     Try
@@ -810,7 +1035,7 @@ Begin
                             Else NameStr := Des;
                         End;
                     End;
-                    SetComponentParam(Comp, PARAM_NAME, NameStr);
+                    If IsMain Then SetComponentParam(Comp, PARAM_NAME, NameStr);
                 End
                 Else If Trim(Spec) = '' Then
                 Begin
@@ -820,12 +1045,13 @@ Begin
                     If Val <> '' Then NameStr := Val
                     Else If Fp <> '' Then NameStr := Fp
                     Else NameStr := Des;
-                    AddParamToComp(Comp, PARAM_NAME, NameStr);
+                    If IsMain Then AddParamToComp(Comp, PARAM_NAME, NameStr);
                 End
                 Else
                     NameStr := Spec;
 
-                { части одного многотранзисторного компонента (U1A, U1B) дают одну строку }
+                { части одного многотранзисторного компонента (U1A, U1B) дают одну строку;
+                  одно обозначение на разных листах проекта - тоже одна строка (прогон 9) }
                 If gDesignators.IndexOf(Des) < 0 Then
                 Begin
                     gDesignators.Add(Des);
@@ -835,8 +1061,63 @@ Begin
             Comp := Iter.NextSchObject;
         End;
     Finally
-        gDoc.SchIterator_Destroy(Iter);
+        D.SchIterator_Destroy(Iter);
     End;
+End;
+
+{ Сбор компонентов: текущий лист либо ВСЕ листы схемы проекта (прогон 9,
+  флажок "Читать обозначения с проекта"). Закрытые листы открываются
+  программно (Client.OpenDocument). Нет проекта или ошибка чтения - только
+  текущий лист. DM-интерфейсы проекта - через Variant: не registered-типы
+  DScript, ошибка должна быть времени выполнения и перехватываться. }
+Procedure CollectElements(Dummy : Integer);
+Var Proj  : Variant;
+    Doc2  : Variant;
+    D     : ISch_Document;
+    I, N  : Integer;
+    Path, Kind : String;
+Begin
+    { Списки создаём заново при каждом запуске. В DelphiScript скриптовые
+      классы создаются ТОЛЬКО через CreateObject: TStringList.Create даёт
+      объект, чьи методы движок не находит ("Undeclared identifier: Clear"). }
+    gDesignators := CreateObject(TStringList);
+    gNames       := CreateObject(TStringList);
+    If gWholeProject Then
+    Begin
+        Try
+            Proj := GetWorkspace.DM_FocusedProject;
+            N := Proj.DM_DocumentCount;
+            I := 0;
+            While I <= N - 1 Do
+            Begin
+                Doc2 := Proj.DM_Documents(I);
+                Kind := Doc2.DM_DocumentKind;
+                If Kind = 'SCH' Then
+                Begin
+                    Path := Doc2.DM_FullPath;
+                    D := Nil;
+                    If EqualsNoCase(Path, gDoc.DocumentName) Then
+                        D := gDoc
+                    Else
+                    Begin
+                        D := SchServer.GetSchDocumentByPath(Path);
+                        If D = Nil Then
+                        Begin
+                            Client.OpenDocument('SCH', Path);
+                            D := SchServer.GetSchDocumentByPath(Path);
+                        End;
+                    End;
+                    If D <> Nil Then
+                        CollectFromDoc(D, EqualsNoCase(Path, gDoc.DocumentName));
+                End;
+                Inc(I);
+            End;
+        Except
+            { проект недоступен или лист не открылся - уже собрано то, что удалось }
+        End;
+        If gDesignators.Count > 0 Then Exit;
+    End;
+    CollectFromDoc(gDoc, True);
 End;
 
 { Сортировка записей по позиционным обозначениям (вставками) }
@@ -978,6 +1259,10 @@ Begin
     If Not Assigned(gEditedN) Then gEditedN := CreateObject(TStringList);
     If Not Assigned(gSkipD) Then gSkipD := CreateObject(TStringList);
     If Not Assigned(gGapD) Then gGapD := CreateObject(TStringList);
+    If Not Assigned(gPrefixD) Then gPrefixD := CreateObject(TStringList);
+    If Not Assigned(gGroupNames) Then gGroupNames := CreateObject(TStringList);
+    If Not Assigned(gViewType) Then gViewType := CreateObject(TStringList);
+    If Not Assigned(gViewFirst) Then gViewFirst := CreateObject(TStringList);
 End;
 
 Function IsSkippedRow(V : Integer) : Boolean;
@@ -989,14 +1274,33 @@ Begin
     Result := gSkipD.IndexOf(gViewKey.Strings[V]) >= 0;
 End;
 
-{ Перед строкой просмотра выводится пустая строка таблицы }
+{ Перед строкой просмотра выводится пустая строка таблицы: вручную
+  (флажок строки) или автоматически перед названием группы (прогон 9) }
 Function IsGapRow(V : Integer) : Boolean;
 Begin
     Result := False;
     If Not Assigned(gViewKey) Then Exit;
     If (V < 0) Or (V > gViewKey.Count - 1) Then Exit;
-    If Not Assigned(gGapD) Then Exit;
-    Result := gGapD.IndexOf(gViewKey.Strings[V]) >= 0;
+    If Assigned(gGapD) Then
+        If (gViewKey.Strings[V] <> '') And
+           (gGapD.IndexOf(gViewKey.Strings[V]) >= 0) Then
+        Begin
+            Result := True;
+            Exit;
+        End;
+    If gAddGroups And Assigned(gViewFirst) Then
+        If Copy(gViewFirst.Strings[V], 1, 1) = '1' Then Result := True;
+End;
+
+{ К строке применён флажок "Добавить название по обозначению" }
+Function IsPrefixRow(V : Integer) : Boolean;
+Begin
+    Result := False;
+    If Not Assigned(gViewKey) Then Exit;
+    If (V < 0) Or (V > gViewKey.Count - 1) Then Exit;
+    If Not Assigned(gPrefixD) Then Exit;
+    If gViewKey.Strings[V] = '' Then Exit;
+    Result := gPrefixD.IndexOf(gViewKey.Strings[V]) >= 0;
 End;
 
 Function CountSkipped(Dummy : Integer) : Integer;
@@ -1053,6 +1357,8 @@ Begin
             ChkRowSkip.Checked := False;
             ChkRowGap.Enabled := False;
             ChkRowGap.Checked := False;
+            ChkRowName.Enabled := False;
+            ChkRowName.Checked := False;
             Exit;
         End;
         If Not Assigned(gViewKey) Then Exit;
@@ -1073,6 +1379,8 @@ Begin
         If IsSkippedRow(V) Then ChkRowSkip.Checked := True Else ChkRowSkip.Checked := False;
         ChkRowGap.Enabled := True;
         If IsGapRow(V) Then ChkRowGap.Checked := True Else ChkRowGap.Checked := False;
+        ChkRowName.Enabled := gViewKey.Strings[V] <> '';
+        If IsPrefixRow(V) Then ChkRowName.Checked := True Else ChkRowName.Checked := False;
     Finally
         gSyncRowChecks := False;
     End;
@@ -1140,20 +1448,39 @@ Begin
     End;
 End;
 
+{ Переключение флажка "Добавить название по обозначению" строки V.
+  Эффект виден после пересбора списка: в ячейку "Наименование" приписывается
+  слово типа (Резистор, Конденсатор, ...). }
+Procedure TogglePrefixRow(V : Integer);
+Var Key : String;
+Begin
+    If Not Assigned(gViewKey) Then Exit;
+    If (V < 0) Or (V > gViewKey.Count - 1) Then Exit;
+    Key := gViewKey.Strings[V];
+    If Key = '' Then Exit;
+    If gPrefixD.IndexOf(Key) < 0 Then
+        gPrefixD.Add(Key)
+    Else
+        gPrefixD.Delete(gPrefixD.IndexOf(Key));
+End;
+
 { Пересобирает строки просмотра по исходным записям, группам и флажкам
   и заполняет сетку окна. Маркер "Объединить": [v] - группа объединена,
   [  ] - группа разобрана (флажок доступен), пусто - группа невозможна. }
 Procedure RebuildView(Dummy : Integer);
 Var I, V, G, Q, NStart, NNum : Integer;
     Des, Pfx : String;
+    TempD, TempN, TempQ, TempKey, TempGrp, TempRaw : TStringList;
+    T, PrevT : String;
 Begin
     If Not Assigned(gDesignators) Then Exit;
-    gViewD   := CreateObject(TStringList);
-    gViewN   := CreateObject(TStringList);
-    gViewQ   := CreateObject(TStringList);
-    gViewKey := CreateObject(TStringList);
-    gViewGrp := CreateObject(TStringList);
-    gViewRaw := CreateObject(TStringList);
+    { 1. Строки данных во временные списки (объединение групп) }
+    TempD   := CreateObject(TStringList);
+    TempN   := CreateObject(TStringList);
+    TempQ   := CreateObject(TStringList);
+    TempKey := CreateObject(TStringList);
+    TempGrp := CreateObject(TStringList);
+    TempRaw := CreateObject(TStringList);
     gMergeCount := 0;
     I := gFirstRecord - 1;
     If I < 0 Then I := 0;
@@ -1167,25 +1494,66 @@ Begin
             NStart := StrToIntDef(gGrpStart.Strings[G], I);
             Q := StrToIntDef(gGrpCnt.Strings[G], 1);
             Des := JoinRange(gDesignators.Strings[NStart], Q);
-            gViewD.Add(Des);
-            gViewN.Add(gNames.Strings[NStart]);
-            gViewQ.Add(IntToStr(Q));
-            gViewKey.Add(Des);
-            gViewGrp.Add(IntToStr(G));
-            gViewRaw.Add(IntToStr(NStart));
+            TempD.Add(Des);
+            TempN.Add(gNames.Strings[NStart]);
+            TempQ.Add(IntToStr(Q));
+            TempKey.Add(Des);
+            TempGrp.Add(IntToStr(G));
+            TempRaw.Add(IntToStr(NStart));
             Inc(gMergeCount);
             Inc(I, Q);
         End
         Else
         Begin
-            gViewD.Add(gDesignators.Strings[I]);
-            gViewN.Add(gNames.Strings[I]);
-            gViewQ.Add('1');
-            gViewKey.Add(gDesignators.Strings[I]);
-            gViewGrp.Add(IntToStr(G));
-            gViewRaw.Add(IntToStr(I));
+            TempD.Add(gDesignators.Strings[I]);
+            TempN.Add(gNames.Strings[I]);
+            TempQ.Add('1');
+            TempKey.Add(gDesignators.Strings[I]);
+            TempGrp.Add(IntToStr(G));
+            TempRaw.Add(IntToStr(I));
             Inc(I);
         End;
+    End;
+
+    { 2. Финальные списки: между группами однотипных обозначений - строка
+      названия группы ("Резисторы", "Конденсаторы", ...); перед ней на листе
+      выводится пустая строка (флажок IsGapRow у самой строки названия);
+      наименования с флажком "по обозначению" получают слово типа.
+      Строки сортированы по буквенной части - типы идут сплошными участками. }
+    gViewD     := CreateObject(TStringList);
+    gViewN     := CreateObject(TStringList);
+    gViewQ     := CreateObject(TStringList);
+    gViewKey   := CreateObject(TStringList);
+    gViewGrp   := CreateObject(TStringList);
+    gViewRaw   := CreateObject(TStringList);
+    gViewType  := CreateObject(TStringList);
+    gViewFirst := CreateObject(TStringList);
+    PrevT := '';
+    V := 0;
+    While V <= TempD.Count - 1 Do
+    Begin
+        T := DesignatorType(TempD.Strings[V]);
+        If gAddGroups And (T <> '') And (T <> PrevT) Then
+        Begin
+            gViewD.Add('');
+            gViewN.Add(TypeGroupTitle(T));
+            gViewQ.Add('');
+            gViewKey.Add('');
+            gViewGrp.Add('-1');
+            gViewRaw.Add('-1');
+            gViewType.Add(T);
+            gViewFirst.Add('1');
+        End;
+        gViewD.Add(TempD.Strings[V]);
+        gViewN.Add(ApplyTypePrefix(TempN.Strings[V], T));
+        gViewQ.Add(TempQ.Strings[V]);
+        gViewKey.Add(TempKey.Strings[V]);
+        gViewGrp.Add(TempGrp.Strings[V]);
+        gViewRaw.Add(TempRaw.Strings[V]);
+        gViewType.Add(T);
+        gViewFirst.Add('0');
+        PrevT := T;
+        Inc(V);
     End;
 
     If gViewD.Count + 1 < 2 Then Grid.RowCount := 2
@@ -1263,6 +1631,11 @@ Begin
     ChkRowMerge.Caption := GetLang('RowMergeLabel');
     ChkRowSkip.Caption := GetLang('RowSkipLabel');
     ChkRowGap.Caption := GetLang('RowGapLabel');
+    ChkRowName.Caption := GetLang('RowPrefixLabel');
+    ChkWholeProject.Caption := GetLang('WholeProjCheckbox');
+    ChkSecondSheet.Caption := GetLang('SecondSheetCheckbox');
+    ChkGroups.Caption := GetLang('GroupsCheckbox');
+    BtnRefresh.Caption := GetLang('BtnRefresh');
     
     { Кнопки }
     BtnOk.Caption := GetLang('BtnOk');
@@ -1286,6 +1659,10 @@ Begin
         ChkRowMerge.Checked := False;
         ChkRowSkip.Checked := False;
         ChkRowGap.Checked := False;
+        ChkRowName.Checked := False;
+        ChkWholeProject.Checked := gWholeProject;
+        ChkSecondSheet.Checked := gSecondSheet;
+        ChkGroups.Checked := gAddGroups;
     Finally
         gSyncRowChecks := False;
     End;
@@ -1328,7 +1705,7 @@ End;
   Нет файла или не читается - значения по умолчанию. }
 Procedure LoadSettings(Dummy : Integer);
 Var List : TStringList;
-    I, P : Integer;
+    I, P, P2 : Integer;
     S, Key, Val : String;
 Begin
     gFontName := FONT_NAME;
@@ -1339,6 +1716,13 @@ Begin
     gFirstRecord := 1;
     gNameTemplate := '';
     gStampHMM := STAMP_H_MM;
+    gWholeProject := True;
+    gSecondSheet := False;
+    gAddGroups := False;
+    If Not Assigned(gPrefixD) Then gPrefixD := CreateObject(TStringList);
+    If Not Assigned(gGroupNames) Then gGroupNames := CreateObject(TStringList);
+    gPrefixD.Clear;
+    gGroupNames.Clear;
     If Not Assigned(gNoMergeD) Then gNoMergeD := CreateObject(TStringList);
     gSettingsFile := SettingsFilePath(0);
     If gSettingsFile = '' Then Exit;
@@ -1400,6 +1784,30 @@ Begin
             Begin
                 gStampHMM := StrToIntDef(Val, STAMP_H_MM);
                 If (gStampHMM < 10) Or (gStampHMM > 275) Then gStampHMM := STAMP_H_MM;
+            End
+            Else If Key = 'WholeProject' Then
+            Begin
+                If Val = '0' Then gWholeProject := False Else gWholeProject := True;
+            End
+            Else If Key = 'SecondSheet' Then
+            Begin
+                If Val = '1' Then gSecondSheet := True Else gSecondSheet := False;
+            End
+            Else If Key = 'Groups' Then
+            Begin
+                If Val = '1' Then gAddGroups := True Else gAddGroups := False;
+            End
+            Else If Key = 'Prefix' Then
+            Begin
+                If Val <> '' Then gPrefixD.Add(Val);
+            End
+            Else If Key = 'GroupName' Then
+            Begin
+                { формат: GroupName=R=Стабилизаторы }
+                P2 := Pos('=', Val);
+                If P2 > 1 Then
+                    SetStrListValue(gGroupNames, Copy(Val, 1, P2 - 1),
+                                    Copy(Val, P2 + 1, Length(Val) - P2));
             End;
         End;
         Inc(I);
@@ -1412,7 +1820,7 @@ End;
 { Сохранение настроек текущей схемы }
 Procedure SaveSettings(Dummy : Integer);
 Var List : TStringList;
-    V, G, SI : Integer;
+    V, G, SI, P : Integer;
 Begin
     If (Not gSaveSettings) Or (gSettingsFile = '') Then Exit;
     If Not Assigned(gSkipD) Then Exit;
@@ -1454,6 +1862,23 @@ Begin
             End;
             Inc(G);
         End;
+    End;
+    If gWholeProject Then List.Add('WholeProject=1') Else List.Add('WholeProject=0');
+    If gSecondSheet Then List.Add('SecondSheet=1') Else List.Add('SecondSheet=0');
+    If gAddGroups Then List.Add('Groups=1') Else List.Add('Groups=0');
+    V := 0;
+    While V <= gPrefixD.Count - 1 Do
+    Begin
+        List.Add('Prefix=' + gPrefixD.Strings[V]);
+        Inc(V);
+    End;
+    { переименованные группы: GroupName=R=Стабилизаторы }
+    V := 0;
+    While V <= gGroupNames.Count - 1 Do
+    Begin
+        P := Pos('=', gGroupNames.Strings[V]);
+        If P > 1 Then List.Add('GroupName=' + gGroupNames.Strings[V]);
+        Inc(V);
     End;
     Try
         List.SaveToFile(gSettingsFile);
@@ -1544,7 +1969,7 @@ End;
   (левый край блока = левый край штампа) во всю высоту страницы (низ - 62 мм).
   Записи заполняют левые блоки первыми, затем блок над штампом. }
 Procedure ComputeLayout(Dummy : Integer);
-Var AvailTopMM, RowH10, StampLeftMM, FrameRightX, StampLeftX, Rest : Integer;
+Var AvailTopMM, RowH10, StampLeftMM, FrameRightX, StampLeftX, Rest, StampH : Integer;
     Remaining, B, Cap, Take, LastB, K, BX : Integer;
 Begin
     ReadSheetSize(0);
@@ -1559,11 +1984,15 @@ Begin
     FrameRightX := MM2Coord(gSheetWMM - SHEET_MARGIN_MM);
     StampLeftX  := MM2Coord(StampLeftMM);
 
+    { прогон 9: второй лист - низкий штамп формы 2а (15 мм) }
+    StampH := gStampHMM;
+    If gSecondSheet Then StampH := SECOND_SHEET_STAMP_MM;
+    gY0 := MM2Coord(FRAME_BOTTOM_MM + StampH + STAMP_GAP_MM);
     gLeftMax := (StampLeftMM - FRAME_LEFT_MM) Div Round(TABLE_WIDTH_MM);
     If gLeftMax < 0 Then gLeftMax := 0;
     gRowsLeft := ((AvailTopMM - FRAME_BOTTOM_MM) * 10 Div RowH10) - 1;
     If gRowsLeft < 1 Then gRowsLeft := 1;
-    gRowsAbove := ((AvailTopMM - FRAME_BOTTOM_MM - gStampHMM - STAMP_GAP_MM) * 10 Div RowH10) - 1;
+    gRowsAbove := ((AvailTopMM - FRAME_BOTTOM_MM - StampH - STAMP_GAP_MM) * 10 Div RowH10) - 1;
     If gRowsAbove < 1 Then gRowsAbove := 1;
     gAboveMax := 1;   { над штампом - один блок: продолжение таблицы }
     gMaxBlockH := (gRowsLeft + 1) * gRH;
@@ -1647,7 +2076,8 @@ Begin
     End;
     gGridY := CreateObject(TStringList);
     AddGridY(gY0Left);                       { левые блоки: низ у нижней рамки }
-    AddGridY(gY0);                           { блок над штампом: 62 мм }
+    AddGridY(gY0);                           { блок над штампом: текущая высота штампа }
+    AddGridY(MM2Coord(FRAME_BOTTOM_MM + SECOND_SHEET_STAMP_MM + STAMP_GAP_MM)); { второй лист: 22 мм }
     AddGridY(MM2Coord(Y_BOTTOM_OLD_MM));     { прежние версии: 72 мм }
 End;
 
@@ -2007,9 +2437,12 @@ Begin
             If S <> '-' Then
             Begin
                 V := StrToInt(S);
-                AddTableText(0, gViewD.Strings[V], ColX0 + gColPozo Div 2, RowCY, True);
+                { строка названия группы: обозначение и кол. пустые - текстов нет }
+                If gViewD.Strings[V] <> '' Then
+                    AddTableText(0, gViewD.Strings[V], ColX0 + gColPozo Div 2, RowCY, True);
                 AddTableText(0, gViewN.Strings[V], ColX0 + gColPozo + gIndent, RowCY, False);
-                AddTableText(0, gViewQ.Strings[V], ColX0 + gColPozo + gColName + gColQty Div 2, RowCY, True);
+                If gViewQ.Strings[V] <> '' Then
+                    AddTableText(0, gViewQ.Strings[V], ColX0 + gColPozo + gColName + gColQty Div 2, RowCY, True);
                 If ViewRawLast(V) > gLastRawDrawn Then gLastRawDrawn := ViewRawLast(V);
             End;
         End;
@@ -2081,11 +2514,12 @@ End;
 { Правки наименований из сетки окна: ячейки "Наименование", отличающиеся
   от собранного значения, применяются ко всем членам группы }
 Procedure ReadNameEdits(Dummy : Integer);
-Var V, RI, G, NStart, Q, J : Integer;
-    CellN : String;
+Var V, RI, G, NStart, Q, J, I : Integer;
+    CellN, Key : String;
 Begin
-    gEditedD := CreateObject(TStringList);
-    gEditedN := CreateObject(TStringList);
+    { накопление: правки, собранные при переключении флажков, сохраняются }
+    If Not Assigned(gEditedD) Then gEditedD := CreateObject(TStringList);
+    If Not Assigned(gEditedN) Then gEditedN := CreateObject(TStringList);
     V := 0;
     While V <= gViewD.Count - 1 Do
     Begin
@@ -2093,7 +2527,15 @@ Begin
         If CellN <> gViewN.Strings[V] Then
         Begin
             RI := StrToIntDef(gViewRaw.Strings[V], -1);
-            If RI >= 0 Then
+            If RI < 0 Then
+            Begin
+                { строка названия группы: правится только заголовок группы
+                  (искусственные группы - прогон 9); в компоненты не пишется }
+                Key := gViewType.Strings[V];
+                If Key <> '' Then SetStrListValue(gGroupNames, Key, CellN);
+                gViewN.Strings[V] := CellN;
+            End
+            Else
             Begin
                 G := StrToIntDef(gRawGrp.Strings[RI], -1);
                 If G >= 0 Then
@@ -2103,20 +2545,41 @@ Begin
                     J := NStart;
                     While J <= NStart + Q - 1 Do
                     Begin
-                        gEditedD.Add(gDesignators.Strings[J]);
-                        gEditedN.Add(CellN);
+                        I := gEditedD.IndexOf(gDesignators.Strings[J]);
+                        If I < 0 Then
+                        Begin
+                            gEditedD.Add(gDesignators.Strings[J]);
+                            gEditedN.Add(CellN);
+                        End
+                        Else
+                            gEditedN.Strings[I] := CellN;
                         Inc(J);
                     End;
                 End
                 Else
                 Begin
-                    gEditedD.Add(gDesignators.Strings[RI]);
-                    gEditedN.Add(CellN);
+                    I := gEditedD.IndexOf(gDesignators.Strings[RI]);
+                    If I < 0 Then
+                    Begin
+                        gEditedD.Add(gDesignators.Strings[RI]);
+                        gEditedN.Add(CellN);
+                    End
+                    Else
+                        gEditedN.Strings[I] := CellN;
                 End;
                 gViewN.Strings[V] := CellN;
             End;
         End;
         Inc(V);
+    End;
+    { сразу синхронизировать собранные наименования: правки переживут
+      пересбор просмотра при переключении флажков (прогон 9) }
+    J := 0;
+    While J <= gEditedD.Count - 1 Do
+    Begin
+        I := gDesignators.IndexOf(gEditedD.Strings[J]);
+        If I >= 0 Then gNames.Strings[I] := gEditedN.Strings[J];
+        Inc(J);
     End;
 End;
 
@@ -2172,6 +2635,57 @@ Begin
     If gSyncRowChecks Then Exit;
     ToggleGapRow(gSelRow);
     SyncRowPanel(gSelRow);
+    UpdateStatusLine(0);
+End;
+
+{ Флажок "Добавить название по обозначению": приписать/убрать слово типа
+  в наименовании выделенной строки. Пересбор списка - правки ячеек
+  сохраняются (ReadNameEdits + синхронизация gNames). }
+Procedure TSpecDialog.ChkRowNameClick(Sender : TObject);
+Var OldKey, NewKey : String;
+    OldV : Integer;
+Begin
+    InitLists(0);
+    If gSyncRowChecks Then Exit;
+    If Not Assigned(gViewKey) Then Exit;
+    OldV := gSelRow;
+    OldKey := '';
+    If (OldV >= 0) And (OldV <= gViewKey.Count - 1) Then OldKey := gViewKey.Strings[OldV];
+    TogglePrefixRow(OldV);
+    If OldKey <> '' Then ReadNameEdits(0);
+    RebuildView(0);
+    If OldKey <> '' Then
+    Begin
+        { индексы сдвинулись (строки названий групп) - вернуть выделение по ключу }
+        gSelRow := gViewKey.IndexOf(OldKey);
+        If gSelRow >= 0 Then Grid.Row := gSelRow + Grid.FixedRows;
+        SyncRowPanel(gSelRow);
+    End;
+    UpdateStatusLine(0);
+End;
+
+{ Кнопка "Перегрузить": пересбор списка с нуля - считывание по формуле
+  наименований и реакция на все установленные флажки окна (прогон 9).
+  Правки ячеек при перегрузке сбрасываются - это ожидаемо. }
+Procedure TSpecDialog.BtnRefreshClick(Sender : TObject);
+Var OldKey : String;
+Begin
+    InitLists(0);
+    If Not Assigned(gDesignators) Then Exit;
+    OldKey := '';
+    If (gSelRow >= 0) And Assigned(gViewKey) And (gSelRow <= gViewKey.Count - 1) Then
+        OldKey := gViewKey.Strings[gSelRow];
+    gDoMerge := ChkMerge.Checked;
+    gWholeProject := ChkWholeProject.Checked;
+    gSecondSheet := ChkSecondSheet.Checked;
+    gAddGroups := ChkGroups.Checked;
+    ReCollectAll(0);
+    If OldKey <> '' Then
+    Begin
+        gSelRow := gViewKey.IndexOf(OldKey);
+        If gSelRow >= 0 Then Grid.Row := gSelRow + Grid.FixedRows;
+        SyncRowPanel(gSelRow);
+    End;
     UpdateStatusLine(0);
 End;
 
@@ -2255,6 +2769,9 @@ Begin
     gDoMerge   := ChkMerge.Checked;
     gUsePreview := ChkPreview.Checked;
     gSaveSettings := ChkSaveSettings.Checked;
+    gWholeProject := ChkWholeProject.Checked;
+    gSecondSheet := ChkSecondSheet.Checked;
+    gAddGroups := ChkGroups.Checked;
     If gNameTemplate <> gTemplateUsed Then
     Begin
         { шаблон изменился: пересбор списка, правки ячеек сбрасываются }
